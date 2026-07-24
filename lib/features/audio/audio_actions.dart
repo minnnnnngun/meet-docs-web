@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/api_constants.dart';
+import '../../shared/widgets/rename_dialog.dart';
 import '../meeting/provider/meeting_provider.dart';
 import '../meeting/model/meeting_model.dart';
 
@@ -58,6 +59,31 @@ Future<void> regenerateMinutes(
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('회의록 생성 준비 실패: $e')));
+    }
+  }
+}
+
+// 음성 이름 변경: 다이얼로그 → 저장 → 목록 갱신
+Future<void> renameAudio(
+  BuildContext context,
+  WidgetRef ref,
+  AudioFile audio,
+) async {
+  final newName = await showRenameDialog(
+    context,
+    title: '음성 이름 변경',
+    initialValue: audio.displayName,
+  );
+  if (newName == null || newName == audio.displayName) return;
+
+  try {
+    await ref.read(updateAudioNameProvider)(audio.transcriptId, newName);
+    ref.invalidate(audioFilesProvider);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: $e')));
     }
   }
 }

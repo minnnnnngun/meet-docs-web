@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/utils/web_file_picker.dart';
 import '../../../shared/widgets/sidebar.dart';
+import '../../../shared/widgets/status_badge.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../../meeting/model/meeting_model.dart';
 import '../../audio/audio_actions.dart';
@@ -363,21 +364,7 @@ class _MeetingItem extends StatelessWidget {
                 ),
               ],
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE1F5EE),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: const Text(
-                '완료',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFF0F6E56),
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
+            StatusBadge(statusLabel: meeting.statusLabel),
           ],
         ),
       ),
@@ -404,7 +391,7 @@ class _AudioItem extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            audio.filename,
+            audio.displayName,
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 12),

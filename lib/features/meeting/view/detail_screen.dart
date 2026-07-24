@@ -8,10 +8,39 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/network/error_message.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../../shared/widgets/rename_dialog.dart';
+import '../../../shared/widgets/status_badge.dart';
 import '../model/meeting_model.dart';
 import '../provider/meeting_provider.dart';
 import '../../template/model/format_template_model.dart';
 import '../../template/provider/format_template_provider.dart';
+
+// 회의 이름 변경: 다이얼로그 → 저장 → 상세/목록 갱신
+Future<void> _renameMeeting(
+  BuildContext context,
+  WidgetRef ref,
+  int meetingId,
+  String currentTitle,
+) async {
+  final newTitle = await showRenameDialog(
+    context,
+    title: '회의 이름 변경',
+    initialValue: currentTitle,
+  );
+  if (newTitle == null || newTitle == currentTitle) return;
+
+  try {
+    await ref.read(updateMeetingTitleProvider)(meetingId, newTitle);
+    ref.invalidate(meetingDetailProvider(meetingId));
+    ref.invalidate(meetingsProvider);
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: ${friendlyError(e)}')));
+    }
+  }
+}
 
 class DetailScreen extends ConsumerWidget {
   final int meetingId;
@@ -49,6 +78,23 @@ class DetailScreen extends ConsumerWidget {
                             fontSize: 28,
                             fontWeight: FontWeight.w600,
                           ),
+                        ),
+                        IconButton(
+                          onPressed: () => _renameMeeting(
+                            context,
+                            ref,
+                            meetingId,
+                            meeting.title,
+                          ),
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          color: const Color(0xFF378ADD),
+                          tooltip: '이름 변경',
+                          splashRadius: 20,
+                        ),
+                        const SizedBox(width: 4),
+                        StatusBadge(
+                          statusLabel: meeting.statusLabel,
+                          fontSize: 12,
                         ),
                       ],
                     ),
@@ -90,14 +136,9 @@ class DetailScreen extends ConsumerWidget {
                       (item) => _AgendaCard(item: item),
                     ),
                     if (meeting.agendaItems.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(40),
-                        child: Center(
-                          child: Text(
-                            '정리된 안건이 없습니다',
-                            style: TextStyle(color: Colors.grey[500]),
-                          ),
-                        ),
+                      _IncompleteNotice(
+                        meetingId: meetingId,
+                        statusLabel: meeting.statusLabel,
                       ),
                     const SizedBox(height: 24),
                     _RawTextEditSection(meetingId: meetingId),
@@ -112,6 +153,77 @@ class DetailScreen extends ConsumerWidget {
                 onRetry: () => ref.invalidate(meetingDetailProvider(meetingId)),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// 아직 안건 정리가 없을 때(변환 전/변환 중/실패) 상태에 맞는 안내 + 다음 행동 제시
+class _IncompleteNotice extends StatelessWidget {
+  final int meetingId;
+  final String statusLabel;
+  const _IncompleteNotice({required this.meetingId, required this.statusLabel});
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, iconColor, title, desc, actionLabel) = switch (statusLabel) {
+      'processing' => (
+          Icons.autorenew,
+          const Color(0xFF378ADD),
+          '회의록을 변환하고 있어요',
+          '음성을 텍스트로 바꾸고 AI가 안건별로 정리하는 중이에요. 잠시만 기다려주세요.',
+          '진행 상황 보기',
+        ),
+      'failed' => (
+          Icons.error_outline,
+          const Color(0xFFA32D2D),
+          '변환에 실패했어요',
+          '음성을 회의록으로 정리하는 중 문제가 생겼어요. 다시 시도해보세요.',
+          '다시 시도',
+        ),
+      _ => (
+          Icons.hourglass_empty,
+          Colors.grey[500]!,
+          '아직 변환되지 않았어요',
+          '녹음된 음성이 아직 회의록으로 정리되지 않았어요.',
+          '지금 변환하기',
+        ),
+    };
+
+    return Container(
+      width: 700,
+      padding: const EdgeInsets.all(32),
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(icon, size: 40, color: iconColor),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            desc,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+          ),
+          const SizedBox(height: 20),
+          OutlinedButton(
+            onPressed: () => context.push('/result/$meetingId'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF378ADD),
+              side: const BorderSide(color: Color(0xFF378ADD)),
+            ),
+            child: Text(actionLabel),
           ),
         ],
       ),

@@ -1,5 +1,8 @@
 class ApiConstants {
   static const String baseUrl = 'https://choiseungwoo-meet-docs.hf.space';
+  // 백엔드가 요구하는 공유 비밀키(X-API-Key). 소스에 하드코딩하지 않고 빌드 시 주입한다:
+  // flutter build web --dart-define=API_KEY=<HF Spaces Secrets에 등록한 값>
+  static const String apiKey = String.fromEnvironment('API_KEY');
 
   // meetings
   static const String meetings = '/api/meetings';
@@ -14,12 +17,15 @@ class ApiConstants {
   static String savePlatform(int id, String platform) =>
       '/api/meetings/$id/save-$platform';
 
-  // download (full URL — opened directly in browser)
+  // download (full URL — 새 탭으로 직접 열림. 브라우저 네비게이션은 커스텀 헤더를
+  // 못 실으므로 X-API-Key 대신 ?key= 쿼리 파라미터로 인증한다)
+  static String get _keyParam => 'key=${Uri.encodeQueryComponent(apiKey)}';
   static String _dl(int id) => '$baseUrl/api/meetings/$id';
-  static String downloadPdf(int id) => '${_dl(id)}/download-pdf';
-  static String downloadDocx(int id) => '${_dl(id)}/download-docx';
-  static String downloadMarkdown(int id) => '${_dl(id)}/download-markdown';
-  static String downloadHwpx(int id) => '${_dl(id)}/download-hwpx';
+  static String downloadPdf(int id) => '${_dl(id)}/download-pdf?$_keyParam';
+  static String downloadDocx(int id) => '${_dl(id)}/download-docx?$_keyParam';
+  static String downloadMarkdown(int id) =>
+      '${_dl(id)}/download-markdown?$_keyParam';
+  static String downloadHwpx(int id) => '${_dl(id)}/download-hwpx?$_keyParam';
 
   // audio
   static const String audioFiles = '/api/audio-files';
@@ -29,10 +35,10 @@ class ApiConstants {
       '/api/audio-files/$transcriptId/new-meeting';
   // 재생: 브라우저에서 직접 열어 재생(inline)
   static String downloadAudioFile(int id) =>
-      '$baseUrl/api/audio-files/$id/download';
+      '$baseUrl/api/audio-files/$id/download?$_keyParam';
   // 다운로드: attachment 로 받기
   static String downloadAudioFileAttachment(int id) =>
-      '$baseUrl/api/audio-files/$id/download?download=true';
+      '$baseUrl/api/audio-files/$id/download?download=true&$_keyParam';
 
   // templates
   static const String templates = '/api/templates';
@@ -40,6 +46,10 @@ class ApiConstants {
 
   // raw text 편집 + 재분석
   static String updateRawText(int id) => '/api/meetings/$id/raw-text';
+  // 회의 제목 수정
+  static String updateMeetingTitle(int id) => '/api/meetings/$id/title';
+  // 음성 이름 수정
+  static String updateAudioName(int id) => '/api/audio-files/$id/name';
 
   // 할 일 모아보기
   static const String todos = '/api/todos';

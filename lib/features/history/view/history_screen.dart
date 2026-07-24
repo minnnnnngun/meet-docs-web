@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../../shared/widgets/rename_dialog.dart';
+import '../../../shared/widgets/status_badge.dart';
 import '../../../core/network/error_message.dart';
 import '../../meeting/provider/meeting_provider.dart';
 
@@ -48,6 +50,33 @@ Future<void> _confirmDeleteMeeting(
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('삭제 실패: ${friendlyError(e)}')));
+    }
+  }
+}
+
+// 회의 이름 변경: 다이얼로그 → 저장 → 목록 갱신
+Future<void> _renameMeeting(
+  BuildContext context,
+  WidgetRef ref,
+  int meetingId,
+  String currentTitle,
+) async {
+  final newTitle = await showRenameDialog(
+    context,
+    title: '회의 이름 변경',
+    initialValue: currentTitle,
+  );
+  if (newTitle == null || newTitle == currentTitle) return;
+
+  try {
+    await ref.read(updateMeetingTitleProvider)(meetingId, newTitle);
+    ref.invalidate(meetingsProvider);
+    ref.invalidate(meetingDetailProvider(meetingId));
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: ${friendlyError(e)}')));
     }
   }
 }
@@ -175,28 +204,28 @@ class HistoryScreen extends ConsumerWidget {
                                             flex: 1,
                                             child: Align(
                                               alignment: Alignment.centerLeft,
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(
-                                                    0xFFE1F5EE,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                ),
-                                                child: const Text(
-                                                  '완료',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: Color(0xFF0F6E56),
-                                                    fontWeight: FontWeight.w500,
-                                                  ),
-                                                ),
+                                              child: StatusBadge(
+                                                statusLabel: m.statusLabel,
                                               ),
+                                            ),
+                                          ),
+                                          // 이름 변경 버튼
+                                          SizedBox(
+                                            width: 40,
+                                            child: IconButton(
+                                              onPressed: () => _renameMeeting(
+                                                context,
+                                                ref,
+                                                m.meetingId,
+                                                m.title,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.edit_outlined,
+                                                size: 18,
+                                              ),
+                                              color: const Color(0xFF378ADD),
+                                              tooltip: '이름 변경',
+                                              splashRadius: 20,
                                             ),
                                           ),
                                           // 삭제 버튼

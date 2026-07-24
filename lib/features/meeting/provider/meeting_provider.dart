@@ -67,6 +67,28 @@ final updateRawTextProvider = Provider((ref) {
   };
 });
 
+// 회의 제목 수정
+final updateMeetingTitleProvider = Provider((ref) {
+  final dio = ref.read(dioProvider);
+  return (int meetingId, String title) async {
+    await dio.put(
+      ApiConstants.updateMeetingTitle(meetingId),
+      data: {'title': title},
+    );
+  };
+});
+
+// 음성 이름 수정
+final updateAudioNameProvider = Provider((ref) {
+  final dio = ref.read(dioProvider);
+  return (int transcriptId, String name) async {
+    await dio.put(
+      ApiConstants.updateAudioName(transcriptId),
+      data: {'name': name},
+    );
+  };
+});
+
 // 할 일 모아보기 — 전체 회의의 할 일/한 일 집계
 final todosProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   final dio = ref.read(dioProvider);

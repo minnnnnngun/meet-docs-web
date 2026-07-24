@@ -2,6 +2,8 @@ class Meeting {
   final int meetingId;
   final String title;
   final String status;
+  // 실제 변환 완료 여부: completed(완료) / processing(변환 중) / failed(실패) / pending(미완료)
+  final String statusLabel;
   final DateTime createdAt;
   final int? duration;
   final String? participants;
@@ -12,6 +14,7 @@ class Meeting {
     required this.meetingId,
     required this.title,
     required this.status,
+    this.statusLabel = 'pending',
     required this.createdAt,
     this.duration,
     this.participants,
@@ -24,6 +27,7 @@ class Meeting {
       meetingId: json['meeting_id'],
       title: json['title'],
       status: json['status'],
+      statusLabel: json['status_label'] ?? 'pending',
       createdAt: DateTime.parse(json['created_at']),
       duration: json['duration'],
       participants: json['participants'],
@@ -99,11 +103,13 @@ class AudioFile {
   // 회의가 삭제되면 음성은 보존되지만 연결이 끊겨 null이 된다(고아 음성).
   final int? meetingId;
   final String audioFilePath;
+  final String? customName;
 
   AudioFile({
     required this.transcriptId,
     required this.meetingId,
     required this.audioFilePath,
+    this.customName,
   });
 
   factory AudioFile.fromJson(Map<String, dynamic> json) {
@@ -111,8 +117,15 @@ class AudioFile {
       transcriptId: json['transcript_id'],
       meetingId: json['meeting_id'],
       audioFilePath: json['audio_file_path'],
+      customName: json['custom_name'],
     );
   }
 
   String get filename => audioFilePath.split('/').last;
+
+  // 사용자가 이름을 지정했으면 그 이름을, 아니면 파일명을 표시
+  String get displayName =>
+      (customName != null && customName!.trim().isNotEmpty)
+          ? customName!
+          : filename;
 }

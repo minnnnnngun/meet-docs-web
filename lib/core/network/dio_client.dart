@@ -16,7 +16,10 @@ class DioClient {
         // 30초 connectTimeout으로는 콜드스타트를 못 버텨 connection timeout 발생 → 넉넉히 상향.
         connectTimeout: const Duration(seconds: 90),
         receiveTimeout: const Duration(seconds: 120),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': ApiConstants.apiKey,
+        },
       ),
     );
 

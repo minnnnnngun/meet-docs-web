@@ -72,7 +72,7 @@ class AudioScreen extends ConsumerWidget {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                f.filename,
+                                                f.displayName,
                                                 style: const TextStyle(
                                                   fontWeight: FontWeight.w500,
                                                 ),
@@ -117,6 +117,15 @@ class AudioScreen extends ConsumerWidget {
                                           icon: const Icon(Icons.refresh),
                                           color: const Color(0xFF0F6E56),
                                           tooltip: '회의록 다시 생성',
+                                        ),
+                                        IconButton(
+                                          onPressed: () =>
+                                              renameAudio(context, ref, f),
+                                          icon: const Icon(
+                                            Icons.edit_outlined,
+                                          ),
+                                          color: const Color(0xFF378ADD),
+                                          tooltip: '이름 변경',
                                         ),
                                         IconButton(
                                           onPressed: () => deleteAudio(
