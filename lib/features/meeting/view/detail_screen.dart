@@ -8,39 +8,12 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/network/error_message.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
-import '../../../shared/widgets/rename_dialog.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../meeting_actions.dart';
 import '../model/meeting_model.dart';
 import '../provider/meeting_provider.dart';
 import '../../template/model/format_template_model.dart';
 import '../../template/provider/format_template_provider.dart';
-
-// 회의 이름 변경: 다이얼로그 → 저장 → 상세/목록 갱신
-Future<void> _renameMeeting(
-  BuildContext context,
-  WidgetRef ref,
-  int meetingId,
-  String currentTitle,
-) async {
-  final newTitle = await showRenameDialog(
-    context,
-    title: '회의 이름 변경',
-    initialValue: currentTitle,
-  );
-  if (newTitle == null || newTitle == currentTitle) return;
-
-  try {
-    await ref.read(updateMeetingTitleProvider)(meetingId, newTitle);
-    ref.invalidate(meetingDetailProvider(meetingId));
-    ref.invalidate(meetingsProvider);
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: ${friendlyError(e)}')));
-    }
-  }
-}
 
 class DetailScreen extends ConsumerWidget {
   final int meetingId;
@@ -80,7 +53,7 @@ class DetailScreen extends ConsumerWidget {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => _renameMeeting(
+                          onPressed: () => renameMeeting(
                             context,
                             ref,
                             meetingId,

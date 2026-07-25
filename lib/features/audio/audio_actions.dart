@@ -63,7 +63,8 @@ Future<void> regenerateMinutes(
   }
 }
 
-// 음성 이름 변경: 다이얼로그 → 저장 → 목록 갱신
+// 음성 이름 변경: 다이얼로그 → 목록에 즉시 반영(낙관적 업데이트) → 서버 저장.
+// 실패하면 서버 상태로 되돌리고 에러를 안내한다.
 Future<void> renameAudio(
   BuildContext context,
   WidgetRef ref,
@@ -76,10 +77,14 @@ Future<void> renameAudio(
   );
   if (newName == null || newName == audio.displayName) return;
 
+  ref
+      .read(audioFilesProvider.notifier)
+      .optimisticRenameAudio(audio.transcriptId, newName);
+
   try {
     await ref.read(updateAudioNameProvider)(audio.transcriptId, newName);
-    ref.invalidate(audioFilesProvider);
   } catch (e) {
+    ref.invalidate(audioFilesProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,

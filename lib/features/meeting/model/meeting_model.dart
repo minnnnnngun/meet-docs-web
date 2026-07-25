@@ -45,6 +45,18 @@ class Meeting {
     return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} '
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
+
+  Meeting copyWith({String? title}) => Meeting(
+    meetingId: meetingId,
+    title: title ?? this.title,
+    status: status,
+    statusLabel: statusLabel,
+    createdAt: createdAt,
+    duration: duration,
+    participants: participants,
+    rawText: rawText,
+    agendaItems: agendaItems,
+  );
 }
 
 class AgendaItem {
@@ -128,4 +140,11 @@ class AudioFile {
       (customName != null && customName!.trim().isNotEmpty)
           ? customName!
           : filename;
+
+  AudioFile copyWith({String? customName}) => AudioFile(
+    transcriptId: transcriptId,
+    meetingId: meetingId,
+    audioFilePath: audioFilePath,
+    customName: customName ?? this.customName,
+  );
 }

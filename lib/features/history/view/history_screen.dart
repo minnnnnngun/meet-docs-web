@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
-import '../../../shared/widgets/rename_dialog.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../core/network/error_message.dart';
+import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
 
 // 회의 삭제: 확인 → 삭제 → 목록 갱신
@@ -50,33 +50,6 @@ Future<void> _confirmDeleteMeeting(
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('삭제 실패: ${friendlyError(e)}')));
-    }
-  }
-}
-
-// 회의 이름 변경: 다이얼로그 → 저장 → 목록 갱신
-Future<void> _renameMeeting(
-  BuildContext context,
-  WidgetRef ref,
-  int meetingId,
-  String currentTitle,
-) async {
-  final newTitle = await showRenameDialog(
-    context,
-    title: '회의 이름 변경',
-    initialValue: currentTitle,
-  );
-  if (newTitle == null || newTitle == currentTitle) return;
-
-  try {
-    await ref.read(updateMeetingTitleProvider)(meetingId, newTitle);
-    ref.invalidate(meetingsProvider);
-    ref.invalidate(meetingDetailProvider(meetingId));
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: ${friendlyError(e)}')));
     }
   }
 }
@@ -213,7 +186,7 @@ class HistoryScreen extends ConsumerWidget {
                                           SizedBox(
                                             width: 40,
                                             child: IconButton(
-                                              onPressed: () => _renameMeeting(
+                                              onPressed: () => renameMeeting(
                                                 context,
                                                 ref,
                                                 m.meetingId,

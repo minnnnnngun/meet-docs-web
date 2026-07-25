@@ -5,20 +5,51 @@ import '../../../core/constants/api_constants.dart';
 
 final dioProvider = Provider((ref) => DioClient().dio);
 
-final meetingsProvider = FutureProvider<List<Meeting>>((ref) async {
-  final dio = ref.read(dioProvider);
-  final response = await dio.get(ApiConstants.meetings);
-  return (response.data as List).map((e) => Meeting.fromJson(e)).toList();
-});
+// AsyncNotifier로 두는 이유: 이름 변경처럼 서버 응답을 기다리지 않고
+// 목록에 바로 반영하는 낙관적 업데이트를 하려면 state를 직접 쓸 수 있어야 한다
+// (일반 FutureProvider는 invalidate로만 갱신 가능해 전체 재조회가 필요함).
+class MeetingsNotifier extends AsyncNotifier<List<Meeting>> {
+  @override
+  Future<List<Meeting>> build() async {
+    final dio = ref.read(dioProvider);
+    final response = await dio.get(ApiConstants.meetings);
+    return (response.data as List).map((e) => Meeting.fromJson(e)).toList();
+  }
 
-final meetingDetailProvider = FutureProvider.family<Meeting, int>((
-  ref,
-  meetingId,
-) async {
-  final dio = ref.read(dioProvider);
-  final response = await dio.get(ApiConstants.meeting(meetingId));
-  return Meeting.fromJson(response.data);
-});
+  // 서버 응답을 기다리지 않고 목록의 제목만 즉시 교체(낙관적 업데이트)
+  void optimisticRenameTitle(int meetingId, String newTitle) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([
+      for (final m in current)
+        if (m.meetingId == meetingId) m.copyWith(title: newTitle) else m,
+    ]);
+  }
+}
+
+final meetingsProvider = AsyncNotifierProvider<MeetingsNotifier, List<Meeting>>(
+  MeetingsNotifier.new,
+);
+
+class MeetingDetailNotifier extends FamilyAsyncNotifier<Meeting, int> {
+  @override
+  Future<Meeting> build(int meetingId) async {
+    final dio = ref.read(dioProvider);
+    final response = await dio.get(ApiConstants.meeting(meetingId));
+    return Meeting.fromJson(response.data);
+  }
+
+  void optimisticRenameTitle(String newTitle) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(title: newTitle));
+  }
+}
+
+final meetingDetailProvider =
+    AsyncNotifierProvider.family<MeetingDetailNotifier, Meeting, int>(
+      MeetingDetailNotifier.new,
+    );
 
 final createMeetingProvider = Provider((ref) {
   final dio = ref.read(dioProvider);
@@ -31,11 +62,31 @@ final createMeetingProvider = Provider((ref) {
   };
 });
 
-final audioFilesProvider = FutureProvider<List<AudioFile>>((ref) async {
-  final dio = ref.read(dioProvider);
-  final response = await dio.get(ApiConstants.audioFiles);
-  return (response.data as List).map((e) => AudioFile.fromJson(e)).toList();
-});
+class AudioFilesNotifier extends AsyncNotifier<List<AudioFile>> {
+  @override
+  Future<List<AudioFile>> build() async {
+    final dio = ref.read(dioProvider);
+    final response = await dio.get(ApiConstants.audioFiles);
+    return (response.data as List).map((e) => AudioFile.fromJson(e)).toList();
+  }
+
+  void optimisticRenameAudio(int transcriptId, String newName) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([
+      for (final a in current)
+        if (a.transcriptId == transcriptId)
+          a.copyWith(customName: newName)
+        else
+          a,
+    ]);
+  }
+}
+
+final audioFilesProvider =
+    AsyncNotifierProvider<AudioFilesNotifier, List<AudioFile>>(
+      AudioFilesNotifier.new,
+    );
 
 final savePlatformProvider = Provider((ref) {
   final dio = ref.read(dioProvider);
