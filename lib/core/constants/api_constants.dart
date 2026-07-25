@@ -56,6 +56,9 @@ class ApiConstants {
   // 할 일 체크 토글
   static String toggleActionCheck(int itemId) =>
       '/api/agenda-items/$itemId/action-check';
+  // 할 일 삭제 (필요없거나 다 한 항목 정리)
+  static String deleteActionItem(int itemId, int index) =>
+      '/api/agenda-items/$itemId/action-items/$index';
 
   // format templates (서식 — 파일 업로드 기반)
   static const String formatTemplates = '/api/format-templates';

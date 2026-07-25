@@ -106,7 +106,7 @@ class DetailScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 32),
                     ...meeting.agendaItems.map(
-                      (item) => _AgendaCard(item: item),
+                      (item) => _AgendaCard(item: item, meetingId: meetingId),
                     ),
                     if (meeting.agendaItems.isEmpty)
                       _IncompleteNotice(
@@ -206,7 +206,8 @@ class _IncompleteNotice extends StatelessWidget {
 
 class _AgendaCard extends StatelessWidget {
   final AgendaItem item;
-  const _AgendaCard({required this.item});
+  final int meetingId;
+  const _AgendaCard({required this.item, required this.meetingId});
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +263,7 @@ class _AgendaCard extends StatelessWidget {
             ),
           // 할 일 (체크 가능)
           if (item.actionItems.isNotEmpty && item.itemId != null)
-            _ActionChecklist(item: item),
+            _ActionChecklist(item: item, meetingId: meetingId),
         ],
       ),
     );
@@ -377,7 +378,8 @@ class _ListSection extends StatelessWidget {
 // 할 일 체크리스트 (체크 시 서버에 저장, 낙관적 갱신)
 class _ActionChecklist extends ConsumerStatefulWidget {
   final AgendaItem item;
-  const _ActionChecklist({required this.item});
+  final int meetingId;
+  const _ActionChecklist({required this.item, required this.meetingId});
 
   @override
   ConsumerState<_ActionChecklist> createState() => _ActionChecklistState();
@@ -392,6 +394,16 @@ class _ActionChecklistState extends ConsumerState<_ActionChecklist> {
     super.initState();
     final n = widget.item.actionItems.length;
     _checked = List.generate(n, (i) => widget.item.isActionChecked(i));
+  }
+
+  @override
+  void didUpdateWidget(covariant _ActionChecklist oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 할 일이 삭제되면 actionItems 길이가 바뀐다 — 로컬 체크 상태를 다시 맞춘다
+    if (widget.item.actionItems.length != oldWidget.item.actionItems.length) {
+      final n = widget.item.actionItems.length;
+      _checked = List.generate(n, (i) => widget.item.isActionChecked(i));
+    }
   }
 
   Future<void> _toggle(int index, bool next) async {
@@ -414,6 +426,12 @@ class _ActionChecklistState extends ConsumerState<_ActionChecklist> {
     } finally {
       if (mounted) setState(() => _saving = null);
     }
+  }
+
+  Future<void> _delete(int index) async {
+    final itemId = widget.item.itemId;
+    if (itemId == null) return;
+    await deleteActionItem(context, ref, widget.meetingId, itemId, index);
   }
 
   @override
@@ -467,6 +485,19 @@ class _ActionChecklistState extends ConsumerState<_ActionChecklist> {
                               checked ? TextDecoration.lineThrough : null,
                         ),
                       ),
+                    ),
+                  ),
+                  // 필요없거나 다 한 할 일 삭제
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: () => _delete(i),
+                      icon: const Icon(Icons.close, size: 16),
+                      color: Colors.grey[400],
+                      tooltip: '삭제',
+                      splashRadius: 16,
                     ),
                   ),
                 ],

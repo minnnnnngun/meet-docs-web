@@ -46,7 +46,7 @@ class Meeting {
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
-  Meeting copyWith({String? title}) => Meeting(
+  Meeting copyWith({String? title, List<AgendaItem>? agendaItems}) => Meeting(
     meetingId: meetingId,
     title: title ?? this.title,
     status: status,
@@ -55,7 +55,7 @@ class Meeting {
     duration: duration,
     participants: participants,
     rawText: rawText,
-    agendaItems: agendaItems,
+    agendaItems: agendaItems ?? this.agendaItems,
   );
 }
 
@@ -108,6 +108,20 @@ class AgendaItem {
   // index 위치의 할 일이 체크됐는지 (배열이 짧으면 false)
   bool isActionChecked(int index) =>
       index < actionChecked.length && actionChecked[index];
+
+  AgendaItem copyWith({List<String>? actionItems, List<bool>? actionChecked}) =>
+      AgendaItem(
+        itemId: itemId,
+        agenda: agenda,
+        order: order,
+        content: content,
+        discussions: discussions,
+        speakerPoints: speakerPoints,
+        decision: decision,
+        completedItems: completedItems,
+        actionItems: actionItems ?? this.actionItems,
+        actionChecked: actionChecked ?? this.actionChecked,
+      );
 }
 
 class AudioFile {

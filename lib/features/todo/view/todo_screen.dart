@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../core/network/error_message.dart';
+import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
 
 class TodoScreen extends ConsumerWidget {
@@ -147,7 +148,7 @@ class _MeetingTodoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final title = meeting['meeting_title'] ?? '제목 없음';
-    final meetingId = meeting['meeting_id'];
+    final meetingId = meeting['meeting_id'] as int;
     final pending = (meeting['pending'] as List?)
             ?.whereType<Map<String, dynamic>>()
             .toList() ??
@@ -196,7 +197,9 @@ class _MeetingTodoCard extends StatelessWidget {
           ),
           if (pending.isNotEmpty) ...[
             const SizedBox(height: 16),
-            ...pending.map((p) => _ActionCheckRow(item: p)),
+            ...pending.map(
+              (p) => _ActionCheckRow(item: p, meetingId: meetingId),
+            ),
           ],
           if (done.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -262,10 +265,11 @@ class _TodoRow extends StatelessWidget {
   }
 }
 
-// 체크 가능한 할 일 행 (낙관적 토글 + 서버 저장)
+// 체크 가능한 할 일 행 (낙관적 토글/삭제 + 서버 저장)
 class _ActionCheckRow extends ConsumerStatefulWidget {
   final Map<String, dynamic> item;
-  const _ActionCheckRow({required this.item});
+  final int meetingId;
+  const _ActionCheckRow({required this.item, required this.meetingId});
 
   @override
   ConsumerState<_ActionCheckRow> createState() => _ActionCheckRowState();
@@ -274,6 +278,7 @@ class _ActionCheckRow extends ConsumerStatefulWidget {
 class _ActionCheckRowState extends ConsumerState<_ActionCheckRow> {
   late bool _checked;
   bool _saving = false;
+  bool _deleted = false;
 
   @override
   void initState() {
@@ -306,8 +311,27 @@ class _ActionCheckRowState extends ConsumerState<_ActionCheckRow> {
     }
   }
 
+  // 필요없거나 다 한 할 일 삭제: 목록에서 즉시 숨기고 서버에 반영, 실패하면 되돌린다
+  Future<void> _delete() async {
+    final itemId = widget.item['item_id'];
+    final index = widget.item['index'];
+    if (itemId == null || index == null) return;
+
+    setState(() => _deleted = true);
+    final ok = await deleteActionItem(
+      context,
+      ref,
+      widget.meetingId,
+      itemId,
+      index,
+    );
+    if (!ok && mounted) setState(() => _deleted = false);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_deleted) return const SizedBox.shrink();
+
     final text = widget.item['text'] ?? '';
     final agenda = widget.item['agenda'] ?? '';
     return Padding(
@@ -347,6 +371,19 @@ class _ActionCheckRowState extends ConsumerState<_ActionCheckRow> {
                     style: TextStyle(fontSize: 11, color: Colors.grey[400]),
                   ),
               ],
+            ),
+          ),
+          // 필요없거나 다 한 할 일 삭제
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              onPressed: _delete,
+              icon: const Icon(Icons.close, size: 16),
+              color: Colors.grey[400],
+              tooltip: '삭제',
+              splashRadius: 16,
             ),
           ),
         ],

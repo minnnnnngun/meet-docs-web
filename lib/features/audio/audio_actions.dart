@@ -37,7 +37,8 @@ Future<void> downloadAudio(BuildContext context, int transcriptId) => _openUrl(
 );
 
 // 저장된 오디오로 회의록 다시 생성: result 화면으로 이동(STT→분석→저장 재실행).
-// 회의가 삭제된 고아 음성(meetingId == null)이면 새 회의를 만들어 연결한 뒤 이동한다.
+// 회의가 삭제된 고아 음성(meetingId == null)이면 변환 시작 전 제목을 물어보고
+// 새 회의를 만들어 연결한 뒤 이동한다.
 Future<void> regenerateMinutes(
   BuildContext context,
   WidgetRef ref,
@@ -46,10 +47,18 @@ Future<void> regenerateMinutes(
   var meetingId = audio.meetingId;
   try {
     if (meetingId == null) {
+      final newTitle = await showRenameDialog(
+        context,
+        title: '회의록 제목 정하기',
+        initialValue: audio.displayName,
+      );
+      if (newTitle == null || !context.mounted) return; // 취소
+
       final res = await ref
           .read(dioProvider)
           .post(ApiConstants.newMeetingFromAudio(audio.transcriptId));
       meetingId = res.data['meeting_id'] as int;
+      await ref.read(updateMeetingTitleProvider)(meetingId, newTitle);
       ref.invalidate(audioFilesProvider);
       ref.invalidate(meetingsProvider);
     }

@@ -44,6 +44,27 @@ class MeetingDetailNotifier extends FamilyAsyncNotifier<Meeting, int> {
     if (current == null) return;
     state = AsyncData(current.copyWith(title: newTitle));
   }
+
+  // 할 일 삭제를 목록 재조회 없이 즉시 반영.
+  // actionChecked는 actionItems보다 짧을 수 있으므로(서버가 null/빈 배열을 줄 수 있음)
+  // 지우기 전에 actionItems 길이에 맞춰 false로 채운 뒤 같은 인덱스를 제거한다.
+  void optimisticRemoveActionItem(int itemId, int index) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final updatedAgenda = [
+      for (final a in current.agendaItems)
+        if (a.itemId == itemId)
+          a.copyWith(
+            actionItems: [...a.actionItems]..removeAt(index),
+            actionChecked: [
+              for (var i = 0; i < a.actionItems.length; i++) a.isActionChecked(i),
+            ]..removeAt(index),
+          )
+        else
+          a,
+    ];
+    state = AsyncData(current.copyWith(agendaItems: updatedAgenda));
+  }
 }
 
 final meetingDetailProvider =
@@ -163,5 +184,13 @@ final toggleActionCheckProvider = Provider((ref) {
       ApiConstants.toggleActionCheck(itemId),
       data: {'index': index, 'checked': checked},
     );
+  };
+});
+
+// 할 일 삭제
+final deleteActionItemProvider = Provider((ref) {
+  final dio = ref.read(dioProvider);
+  return (int itemId, int index) async {
+    await dio.delete(ApiConstants.deleteActionItem(itemId, index));
   };
 });

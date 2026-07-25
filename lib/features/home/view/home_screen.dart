@@ -7,6 +7,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/utils/web_file_picker.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/upload_title_dialog.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../../meeting/model/meeting_model.dart';
 import '../../audio/audio_actions.dart';
@@ -150,20 +151,25 @@ class _AudioUploadCardState extends ConsumerState<_AudioUploadCard> {
       ['webm', 'm4a', 'mp3', 'wav', 'ogg', 'opus', 'aac', 'mp4'],
     );
     if (picked == null || picked.bytes.isEmpty) return; // 취소/빈 파일
+
+    // 변환 시작 전 회의록 제목·음성 이름을 정한다 (기본값은 파일명에서 확장자 제거)
+    final base = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+    if (!mounted) return;
+    final titles = await showUploadTitleDialog(
+      context,
+      initialValue: base.isEmpty ? '업로드된 음성' : base,
+    );
+    if (titles == null) return; // 취소
+
     setState(() {
       _busy = true;
       _status = '회의 생성 중...';
     });
     try {
       final dio = ref.read(dioProvider);
-      // 1) 회의 생성 (제목 = 파일명에서 확장자 제거)
+      // 1) 회의 생성
       final create = ref.read(createMeetingProvider);
-      final base = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
-      final meeting = await create(
-        base.isEmpty ? '업로드된 음성' : base,
-        <String>[],
-        <String>[],
-      );
+      final meeting = await create(titles.meetingTitle, <String>[], <String>[]);
 
       // 2) 업로드 (진행률 표시 — 0%에서 멈추면 연결/콜드스타트, 천천히 오르면 회선/크기 문제)
       final mb = (picked.bytes.length / 1024 / 1024).toStringAsFixed(1);
@@ -178,7 +184,7 @@ class _AudioUploadCardState extends ConsumerState<_AudioUploadCard> {
           contentType: MediaType('audio', ext),
         ),
       });
-      await dio.post(
+      final uploadResponse = await dio.post(
         ApiConstants.uploadAudio(meeting.meetingId),
         data: formData,
         options: Options(
@@ -191,6 +197,10 @@ class _AudioUploadCardState extends ConsumerState<_AudioUploadCard> {
           setState(() => _status = '업로드 중... $pct% (${mb}MB)');
         },
       );
+
+      // 2-1) 음성 이름 저장
+      final transcriptId = uploadResponse.data['transcript_id'] as int;
+      await ref.read(updateAudioNameProvider)(transcriptId, titles.audioName);
 
       // 3) 목록 갱신 + 변환 화면으로 이동 (STT→분석→저장 자동 진행)
       ref.invalidate(audioFilesProvider);
