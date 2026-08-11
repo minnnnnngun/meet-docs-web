@@ -825,6 +825,8 @@ class _RawTextEditSection extends ConsumerStatefulWidget {
 class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
   bool _isEditMode = false;
   bool _isSaving = false;
+  // 전사 원문은 길어서 화면을 다 잡아먹으므로 기본은 접어두고 버튼으로 펼친다
+  bool _expanded = false;
   late TextEditingController _controller;
 
   @override
@@ -900,13 +902,29 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    '음성 원본 텍스트',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  Row(
+                    children: [
+                      const Text(
+                        '음성 원본 텍스트',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${rawText.length}자',
+                        style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+                      ),
+                    ],
                   ),
                   if (!_isEditMode)
                     TextButton.icon(
-                      onPressed: () => setState(() => _isEditMode = true),
+                      // 수정하려면 내용이 보여야 하므로 함께 펼친다
+                      onPressed: () => setState(() {
+                        _isEditMode = true;
+                        _expanded = true;
+                      }),
                       icon: const Icon(Icons.edit, size: 16),
                       label: const Text('수정'),
                     ),
@@ -964,21 +982,53 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
                     ),
                   ],
                 )
-              else
-                SingleChildScrollView(
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.grey[50],
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey[200]!),
-                    ),
-                    child: Text(
-                      rawText,
-                      style: const TextStyle(fontSize: 14, height: 1.6),
+              else if (!_expanded)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => setState(() => _expanded = true),
+                    icon: const Icon(Icons.unfold_more, size: 18),
+                    label: const Text('전체 텍스트 확인하기'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF378ADD),
+                      side: BorderSide(color: Colors.grey[300]!),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                   ),
+                )
+              else
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[50],
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.grey[200]!),
+                      ),
+                      child: SelectableText(
+                        rawText,
+                        style: const TextStyle(fontSize: 14, height: 1.6),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _expanded = false),
+                        icon: const Icon(Icons.unfold_less, size: 16),
+                        label: const Text('접기'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.grey[600],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
             ],
           ),

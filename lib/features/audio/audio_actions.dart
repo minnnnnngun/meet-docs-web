@@ -7,6 +7,7 @@ import '../../shared/widgets/rename_dialog.dart';
 import '../../shared/widgets/app_modal.dart';
 import '../meeting/provider/meeting_provider.dart';
 import '../meeting/model/meeting_model.dart';
+import '../../core/network/error_message.dart';
 
 // 새 탭으로 URL 열기 (재생·다운로드 공용). 실패/예외를 스낵바로 안내.
 Future<void> _openUrl(BuildContext context, String url, String failMsg) async {
@@ -21,7 +22,7 @@ Future<void> _openUrl(BuildContext context, String url, String failMsg) async {
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('$failMsg ($e)')));
+      ).showSnackBar(SnackBar(content: Text('$failMsg (${friendlyError(e)})')));
     }
   }
 }
@@ -68,7 +69,7 @@ Future<void> regenerateMinutes(
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('회의록 생성 준비 실패: $e')));
+      ).showSnackBar(SnackBar(content: Text('회의록 생성 준비 실패: ${friendlyError(e)}')));
     }
   }
 }
@@ -98,7 +99,7 @@ Future<void> renameAudio(
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: $e')));
+      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: ${friendlyError(e)}')));
     }
   }
 }
@@ -134,7 +135,7 @@ Future<void> deleteAudio(
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('삭제 실패: $e')));
+      ).showSnackBar(SnackBar(content: Text('삭제 실패: ${friendlyError(e)}')));
     }
   }
 }

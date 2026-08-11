@@ -5,6 +5,7 @@ import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/app_modal.dart';
 import '../model/template_model.dart';
 import '../provider/template_provider.dart';
+import '../../../core/network/error_message.dart';
 
 const _primary = Color(0xFF378ADD);
 
@@ -65,7 +66,7 @@ class TemplateScreen extends ConsumerWidget {
                     error: (e, _) => Padding(
                       padding: const EdgeInsets.only(top: 40),
                       child: Text(
-                        '불러오기 실패: $e',
+                        '불러오기 실패: ${friendlyError(e)}',
                         style: TextStyle(color: Colors.grey[600]),
                       ),
                     ),
@@ -336,7 +337,7 @@ class _TemplateCard extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('삭제 실패: $e')));
+        ).showSnackBar(SnackBar(content: Text('삭제 실패: ${friendlyError(e)}')));
       }
     }
   }
@@ -486,7 +487,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('저장 실패: $e')));
+        ).showSnackBar(SnackBar(content: Text('저장 실패: ${friendlyError(e)}')));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);

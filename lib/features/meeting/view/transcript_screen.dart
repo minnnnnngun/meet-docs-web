@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../provider/meeting_provider.dart';
+import '../../../core/network/error_message.dart';
 
 class TranscriptScreen extends ConsumerWidget {
   final int meetingId;
@@ -112,7 +113,7 @@ class TranscriptScreen extends ConsumerWidget {
                 ),
               ),
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('오류: $e')),
+              error: (e, _) => Center(child: Text('오류: ${friendlyError(e)}')),
             ),
           ),
         ],

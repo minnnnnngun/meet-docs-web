@@ -9,6 +9,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/utils/web_download.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../provider/meeting_provider.dart';
+import '../../../core/network/error_message.dart';
 
 class RecordingScreen extends ConsumerStatefulWidget {
   final int meetingId;
@@ -137,7 +138,7 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen>
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('녹음 시작 실패: $e')));
+        ).showSnackBar(SnackBar(content: Text('녹음 시작 실패: ${friendlyError(e)}')));
       }
     }
   }
@@ -271,7 +272,7 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen>
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('업로드 실패: $e\n녹음 파일을 PC에 저장했어요 (다시 업로드도 가능).'),
+        content: Text('업로드 실패: ${friendlyError(e)}\n녹음 파일을 PC에 저장했어요 (다시 업로드도 가능).'),
         duration: const Duration(seconds: 8),
       ),
     );
@@ -525,7 +526,7 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen>
                   ],
                 ),
                       loading: () => const CircularProgressIndicator(),
-                      error: (e, _) => Text('오류: $e'),
+                      error: (e, _) => Text('오류: ${friendlyError(e)}'),
                     ),
                   ),
                 ),

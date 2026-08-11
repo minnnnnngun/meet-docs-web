@@ -11,6 +11,7 @@ import '../../../shared/widgets/upload_title_dialog.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../../meeting/model/meeting_model.dart';
 import '../../audio/audio_actions.dart';
+import '../../../core/network/error_message.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -89,7 +90,7 @@ class HomeScreen extends ConsumerWidget {
                               child: CircularProgressIndicator(),
                             ),
                             error: (e, _) =>
-                                _EmptyState(message: '불러오기 실패: $e'),
+                                _EmptyState(message: '불러오기 실패: ${friendlyError(e)}'),
                           ),
                         ),
                       ),
@@ -116,7 +117,7 @@ class HomeScreen extends ConsumerWidget {
                               child: CircularProgressIndicator(),
                             ),
                             error: (e, _) =>
-                                _EmptyState(message: '불러오기 실패: $e'),
+                                _EmptyState(message: '불러오기 실패: ${friendlyError(e)}'),
                           ),
                         ),
                       ),
@@ -214,7 +215,7 @@ class _AudioUploadCardState extends ConsumerState<_AudioUploadCard> {
         });
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('업로드 실패: $e')));
+        ).showSnackBar(SnackBar(content: Text('업로드 실패: ${friendlyError(e)}')));
       }
     }
   }

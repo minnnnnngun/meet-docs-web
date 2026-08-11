@@ -5,6 +5,7 @@ import '../../../shared/widgets/sidebar.dart';
 import '../provider/meeting_provider.dart';
 import '../provider/processing_provider.dart';
 import '../model/meeting_model.dart';
+import '../../../core/network/error_message.dart';
 
 class ResultScreen extends ConsumerStatefulWidget {
   final int meetingId;
@@ -261,7 +262,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
         ),
       ),
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('오류: $e')),
+      error: (e, _) => Center(child: Text('오류: ${friendlyError(e)}')),
     );
   }
 }

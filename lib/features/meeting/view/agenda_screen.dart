@@ -6,6 +6,7 @@ import '../../../shared/widgets/app_modal.dart';
 import '../provider/meeting_provider.dart';
 import '../../template/model/template_model.dart';
 import '../../template/provider/template_provider.dart';
+import '../../../core/network/error_message.dart';
 
 class AgendaScreen extends ConsumerStatefulWidget {
   final int? templateId;
@@ -43,7 +44,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('템플릿 불러오기 실패: $e')));
+        ).showSnackBar(SnackBar(content: Text('템플릿 불러오기 실패: ${friendlyError(e)}')));
       }
     }
   }
@@ -144,7 +145,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('오류: $e')));
+        ).showSnackBar(SnackBar(content: Text('오류: ${friendlyError(e)}')));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -475,7 +476,7 @@ class _TemplatePickerDialog extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 40),
           child: Center(
             child: Text(
-              '불러오기 실패: $e',
+              '불러오기 실패: ${friendlyError(e)}',
               style: TextStyle(fontSize: 13, color: Colors.grey[600]),
               textAlign: TextAlign.center,
             ),
