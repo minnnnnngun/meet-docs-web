@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/utils/web_file_picker.dart';
-import '../../../core/network/error_message.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/app_modal.dart';
 import '../model/template_model.dart';
 import '../provider/template_provider.dart';
-import '../model/format_template_model.dart';
-import '../provider/format_template_provider.dart';
 
 const _primary = Color(0xFF378ADD);
 
@@ -18,7 +14,6 @@ class TemplateScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final templatesAsync = ref.watch(templatesProvider);
-    final formatTemplatesAsync = ref.watch(formatTemplatesProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
@@ -39,7 +34,7 @@ class TemplateScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '안건 템플릿으로 회의를 빠르게 시작하고, 서식 템플릿으로 회의록 형식을 지정하세요',
+                    '자주 여는 회의의 안건과 참석자를 템플릿으로 저장해두고 빠르게 시작하세요',
                     style: TextStyle(fontSize: 14, color: Colors.grey[600]),
                   ),
                   const SizedBox(height: 32),
@@ -76,53 +71,6 @@ class TemplateScreen extends ConsumerWidget {
                     ),
                   ),
 
-                  const SizedBox(height: 48),
-
-                  // 섹션 2 — 서식 템플릿
-                  _SectionHeader(
-                    title: '서식 템플릿',
-                    subtitle: '회의록 샘플(docx·hwp·hwpx·md·txt)을 올리면 AI가 그 형식대로 생성합니다',
-                    buttonIcon: Icons.upload_file,
-                    buttonLabel: '파일 업로드',
-                    onPressed: () => _uploadFormat(context, ref),
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => _addExamples(context, ref),
-                      icon: const Icon(Icons.auto_awesome, size: 16),
-                      label: const Text('예시 서식 추가 (플레이스홀더 데모)'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF378ADD),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  formatTemplatesAsync.when(
-                    data: (items) => items.isEmpty
-                        ? _FormatEmptyState(
-                            onUpload: () => _uploadFormat(context, ref),
-                          )
-                        : Wrap(
-                            spacing: 20,
-                            runSpacing: 20,
-                            children: items
-                                .map((t) => _FormatTemplateCard(template: t))
-                                .toList(),
-                          ),
-                    loading: () => const Padding(
-                      padding: EdgeInsets.only(top: 40),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                    error: (e, _) => Padding(
-                      padding: const EdgeInsets.only(top: 40),
-                      child: Text(
-                        '불러오기 실패: $e',
-                        style: TextStyle(color: Colors.grey[600]),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -139,43 +87,6 @@ class TemplateScreen extends ConsumerWidget {
     );
   }
 
-  // 파일 선택 → 업로드 → 서식 템플릿 생성
-  Future<void> _uploadFormat(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final picked = await pickFile(['docx', 'hwp', 'hwpx', 'md', 'txt']);
-    if (picked == null) return; // 취소 또는 읽기 실패
-
-    messenger.showSnackBar(
-      const SnackBar(content: Text('업로드 중...')),
-    );
-    try {
-      await ref.read(uploadFormatTemplateProvider)(picked.bytes, picked.name);
-      ref.invalidate(formatTemplatesProvider);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('서식 템플릿을 추가했어요')),
-      );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('업로드 실패: $e')));
-    }
-  }
-
-  // 예시 서식(플레이스홀더 데모) 추가
-  Future<void> _addExamples(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final added = await ref.read(addExampleFormatTemplatesProvider)();
-      ref.invalidate(formatTemplatesProvider);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            added > 0 ? '예시 서식 $added개를 추가했어요' : '예시 서식이 이미 있어요',
-          ),
-        ),
-      );
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('예시 추가 실패: ${friendlyError(e)}')));
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -431,144 +342,6 @@ class _TemplateCard extends ConsumerWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 서식 템플릿 카드
-// ---------------------------------------------------------------------------
-class _FormatTemplateCard extends ConsumerWidget {
-  final FormatTemplate template;
-
-  const _FormatTemplateCard({required this.template});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      width: 340,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 1, right: 8),
-                child: Icon(
-                  Icons.description_outlined,
-                  size: 18,
-                  color: _primary,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  template.name,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              InkWell(
-                onTap: () => _confirmDelete(context, ref),
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.delete_outline,
-                    size: 20,
-                    color: Colors.grey[400],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (template.sourceFilename != null &&
-              template.sourceFilename!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              template.sourceFilename!,
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F7F8),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              template.content.isEmpty ? '(미리보기 없음)' : template.content,
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey[700],
-                height: 1.4,
-              ),
-              maxLines: 6,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(Icons.auto_awesome, size: 13, color: Colors.grey[400]),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '회의 상세에서 "서식 적용 생성"으로 사용',
-                  style: TextStyle(fontSize: 11, color: Colors.grey[400]),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    final ok = await showConfirmModal(
-      context,
-      title: '서식 템플릿 삭제',
-      message: "'${template.name}' 서식을 삭제할까요? 되돌릴 수 없어요.",
-      confirmLabel: '삭제',
-      danger: true,
-    );
-
-    if (ok != true) return;
-
-    // 목록에서 먼저 지운다(낙관적 업데이트). invalidate로 재조회해서 지우면
-    // 재조회가 끝날 때까지 지운 카드가 그대로 남아 보인다.
-    ref
-        .read(formatTemplatesProvider.notifier)
-        .optimisticRemove(template.formatTemplateId);
-
-    try {
-      await ref.read(deleteFormatTemplateProvider)(template.formatTemplateId);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('서식 템플릿을 삭제했어요')),
-        );
-      }
-    } catch (e) {
-      ref.invalidate(formatTemplatesProvider); // 낙관적 삭제 되돌리기
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('삭제 실패: $e')));
-      }
-    }
-  }
-}
 
 // ---------------------------------------------------------------------------
 // 빈 상태 — 안건 템플릿
@@ -623,72 +396,6 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 빈 상태 — 서식 템플릿
-// ---------------------------------------------------------------------------
-class _FormatEmptyState extends StatelessWidget {
-  final VoidCallback onUpload;
-
-  const _FormatEmptyState({required this.onUpload});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 48),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
-      child: Column(
-        children: [
-          Icon(Icons.upload_file, size: 40, color: Colors.grey[300]),
-          const SizedBox(height: 12),
-          Text(
-            '서식 샘플을 올려보세요',
-            style: TextStyle(fontSize: 15, color: Colors.grey[600]),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'docx · hwp · hwpx · md · txt 회의록 예시를 올리면 AI가 그 형식대로 만들어줍니다',
-            style: TextStyle(fontSize: 12, color: Colors.grey[400]),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF0F6FF),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              '💡 양식에 {{제목}} {{날짜}} {{참석자}} {{안건}} {{결정}} {{할일}} {{한일}} 같은 '
-              '칸을 넣으면, 그 자리에 회의 값이 정확히 채워집니다.',
-              style: TextStyle(fontSize: 11, color: Colors.grey[600], height: 1.5),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 18),
-          OutlinedButton.icon(
-            onPressed: onUpload,
-            icon: const Icon(Icons.upload_file, size: 16),
-            label: const Text('파일 업로드'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _primary,
-              side: const BorderSide(color: _primary),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // 안건 템플릿 생성 다이얼로그
