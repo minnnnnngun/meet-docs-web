@@ -4,16 +4,34 @@ import '../model/format_template_model.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../../../core/constants/api_constants.dart';
 
-// 서식 템플릿 목록
-final formatTemplatesProvider = FutureProvider<List<FormatTemplate>>((
-  ref,
-) async {
-  final dio = ref.read(dioProvider);
-  final response = await dio.get(ApiConstants.formatTemplates);
-  return (response.data as List)
-      .map((e) => FormatTemplate.fromJson(e))
-      .toList();
-});
+// 서식 템플릿 목록.
+// AsyncNotifier인 이유: 삭제를 서버 재조회 없이 목록에 즉시 반영하기 위해
+// state를 직접 써야 한다(FutureProvider는 invalidate로만 갱신 가능).
+class FormatTemplatesNotifier extends AsyncNotifier<List<FormatTemplate>> {
+  @override
+  Future<List<FormatTemplate>> build() async {
+    final dio = ref.read(dioProvider);
+    final response = await dio.get(ApiConstants.formatTemplates);
+    return (response.data as List)
+        .map((e) => FormatTemplate.fromJson(e))
+        .toList();
+  }
+
+  // 삭제한 서식을 목록에서 즉시 제거(낙관적 업데이트)
+  void optimisticRemove(int formatTemplateId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([
+      for (final t in current)
+        if (t.formatTemplateId != formatTemplateId) t,
+    ]);
+  }
+}
+
+final formatTemplatesProvider =
+    AsyncNotifierProvider<FormatTemplatesNotifier, List<FormatTemplate>>(
+      FormatTemplatesNotifier.new,
+    );
 
 // 파일 업로드 → 서식 템플릿 생성
 final uploadFormatTemplateProvider = Provider((ref) {

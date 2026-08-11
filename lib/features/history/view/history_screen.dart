@@ -25,9 +25,13 @@ Future<void> _confirmDeleteMeeting(
   );
   if (!ok) return;
 
+  // 목록에서 먼저 지운다(낙관적 업데이트). invalidate로 재조회해서 지우면
+  // 재조회가 끝날 때까지(백엔드 콜드스타트 땐 수십 초) 지운 행이 그대로 남아 보인다.
+  ref.read(meetingsProvider.notifier).optimisticRemove(meetingId);
+
   try {
     await ref.read(deleteMeetingProvider)(meetingId);
-    ref.invalidate(meetingsProvider);
+    // 딸린 음성·할 일도 바뀌지만 지금 화면에 없으니 재조회로 충분
     ref.invalidate(audioFilesProvider);
     ref.invalidate(todosProvider);
     if (context.mounted) {
@@ -36,6 +40,7 @@ Future<void> _confirmDeleteMeeting(
       ).showSnackBar(const SnackBar(content: Text('회의를 삭제했어요')));
     }
   } catch (e) {
+    ref.invalidate(meetingsProvider); // 낙관적 삭제 되돌리기
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,

@@ -25,6 +25,16 @@ class MeetingsNotifier extends AsyncNotifier<List<Meeting>> {
         if (m.meetingId == meetingId) m.copyWith(title: newTitle) else m,
     ]);
   }
+
+  // 삭제한 회의를 목록에서 즉시 제거(낙관적 업데이트)
+  void optimisticRemove(int meetingId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([
+      for (final m in current)
+        if (m.meetingId != meetingId) m,
+    ]);
+  }
 }
 
 final meetingsProvider = AsyncNotifierProvider<MeetingsNotifier, List<Meeting>>(
@@ -100,6 +110,16 @@ class AudioFilesNotifier extends AsyncNotifier<List<AudioFile>> {
           a.copyWith(customName: newName)
         else
           a,
+    ]);
+  }
+
+  // 삭제한 음성을 목록에서 즉시 제거(낙관적 업데이트)
+  void optimisticRemove(int transcriptId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    state = AsyncData([
+      for (final a in current)
+        if (a.transcriptId != transcriptId) a,
     ]);
   }
 }

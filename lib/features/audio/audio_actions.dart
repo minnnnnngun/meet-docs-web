@@ -118,15 +118,19 @@ Future<void> deleteAudio(
   );
   if (!ok) return;
 
+  // 목록에서 먼저 지운다(낙관적 업데이트). invalidate로 재조회해서 지우면
+  // 재조회가 끝날 때까지(백엔드 콜드스타트 땐 수십 초) 지운 행이 그대로 남아 보인다.
+  ref.read(audioFilesProvider.notifier).optimisticRemove(transcriptId);
+
   try {
     await ref.read(dioProvider).delete(ApiConstants.deleteAudio(transcriptId));
-    ref.invalidate(audioFilesProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('음성 파일을 삭제했어요')));
     }
   } catch (e) {
+    ref.invalidate(audioFilesProvider); // 낙관적 삭제 되돌리기
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,

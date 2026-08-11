@@ -409,15 +409,19 @@ class _TemplateCard extends ConsumerWidget {
 
     if (ok != true) return;
 
+    // 목록에서 먼저 지운다(낙관적 업데이트). invalidate로 재조회해서 지우면
+    // 재조회가 끝날 때까지 지운 카드가 그대로 남아 보인다.
+    ref.read(templatesProvider.notifier).optimisticRemove(template.templateId);
+
     try {
       await ref.read(deleteTemplateProvider)(template.templateId);
-      ref.invalidate(templatesProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('템플릿을 삭제했어요')),
         );
       }
     } catch (e) {
+      ref.invalidate(templatesProvider); // 낙관적 삭제 되돌리기
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
@@ -542,15 +546,21 @@ class _FormatTemplateCard extends ConsumerWidget {
 
     if (ok != true) return;
 
+    // 목록에서 먼저 지운다(낙관적 업데이트). invalidate로 재조회해서 지우면
+    // 재조회가 끝날 때까지 지운 카드가 그대로 남아 보인다.
+    ref
+        .read(formatTemplatesProvider.notifier)
+        .optimisticRemove(template.formatTemplateId);
+
     try {
       await ref.read(deleteFormatTemplateProvider)(template.formatTemplateId);
-      ref.invalidate(formatTemplatesProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('서식 템플릿을 삭제했어요')),
         );
       }
     } catch (e) {
+      ref.invalidate(formatTemplatesProvider); // 낙관적 삭제 되돌리기
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
