@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/web_file_picker.dart';
 import '../../../core/network/error_message.dart';
 import '../../../shared/widgets/sidebar.dart';
+import '../../../shared/widgets/app_modal.dart';
 import '../model/template_model.dart';
 import '../provider/template_provider.dart';
 import '../model/format_template_model.dart';
@@ -132,7 +133,7 @@ class TemplateScreen extends ConsumerWidget {
   }
 
   void _openForm(BuildContext context, WidgetRef ref) {
-    showDialog(
+    showAppModal(
       context: context,
       builder: (_) => const TemplateFormDialog(),
     );
@@ -398,25 +399,12 @@ class _TemplateCard extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('템플릿 삭제'),
-        content: Text("'${template.name}' 템플릿을 삭제할까요?"),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFA32D2D),
-            ),
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+    final ok = await showConfirmModal(
+      context,
+      title: '템플릿 삭제',
+      message: "'${template.name}' 템플릿을 삭제할까요? 되돌릴 수 없어요.",
+      confirmLabel: '삭제',
+      danger: true,
     );
 
     if (ok != true) return;
@@ -544,25 +532,12 @@ class _FormatTemplateCard extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('서식 템플릿 삭제'),
-        content: Text("'${template.name}' 서식을 삭제할까요?"),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFA32D2D),
-            ),
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+    final ok = await showConfirmModal(
+      context,
+      title: '서식 템플릿 삭제',
+      message: "'${template.name}' 서식을 삭제할까요? 되돌릴 수 없어요.",
+      confirmLabel: '삭제',
+      danger: true,
     );
 
     if (ok != true) return;
@@ -801,199 +776,144 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     }
   }
 
-  OutlineInputBorder get _border => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(color: Colors.grey[300]!),
-      );
+  @override
+  Widget build(BuildContext context) {
+    return AppModal(
+      title: '새 안건 템플릿',
+      subtitle: '자주 여는 회의의 안건과 참석자를 미리 저장해두세요.',
+      icon: Icons.dashboard_customize_outlined,
+      width: 520,
+      maxHeight: 680,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const AppModalLabel('템플릿 이름'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _nameController,
+            autofocus: true,
+            style: const TextStyle(fontSize: 14),
+            decoration: appModalField(hintText: '예) 주간 스프린트 회의'),
+          ),
+          const SizedBox(height: 18),
+
+          const AppModalLabel('설명', optional: true),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _descriptionController,
+            style: const TextStyle(fontSize: 14),
+            decoration: appModalField(hintText: '템플릿 용도를 간단히 적어주세요'),
+          ),
+          const SizedBox(height: 18),
+
+          const AppModalLabel('참석자', optional: true),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _participantController,
+            style: const TextStyle(fontSize: 14),
+            decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
+          ),
+          const SizedBox(height: 18),
+
+          const AppModalLabel('안건'),
+          const SizedBox(height: 10),
+          ..._agendaControllers.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final controller = entry.value;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      style: const TextStyle(fontSize: 14),
+                      decoration: appModalField(hintText: '안건 ${idx + 1}'),
+                    ),
+                  ),
+                  if (_agendaControllers.length > 1) ...[
+                    const SizedBox(width: 6),
+                    IconButton(
+                      onPressed: () => _removeAgenda(idx),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      color: Colors.grey[500],
+                      hoverColor: const Color(0xFFFBE9E9),
+                      splashRadius: 18,
+                      tooltip: '안건 삭제',
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 4),
+          _AddAgendaButton(onTap: _addAgenda),
+        ],
+      ),
+      actions: [
+        AppModalButton.secondary(
+          label: '취소',
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+        ),
+        AppModalButton(
+          label: '저장',
+          loading: _isSaving,
+          onPressed: _isSaving ? null : _save,
+        ),
+      ],
+    );
+  }
+
+}
+
+// 안건 입력란을 한 줄 더 추가하는 점선 버튼
+class _AddAgendaButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _AddAgendaButton({required this.onTap});
+
+  @override
+  State<_AddAgendaButton> createState() => _AddAgendaButtonState();
+}
+
+class _AddAgendaButtonState extends State<_AddAgendaButton> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 44,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: _hovered ? const Color(0xFFE6F1FB) : const Color(0xFFF7F9FB),
+            border: Border.all(color: _hovered ? _primary : const Color(0xFFE6E8EC)),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              Icon(Icons.add_rounded, size: 17, color: _primary),
+              const SizedBox(width: 6),
               const Text(
-                '새 안건 템플릿',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 20),
-
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _label('템플릿 이름'),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _nameController,
-                        decoration: InputDecoration(
-                          hintText: '예) 주간 스프린트 회의',
-                          hintStyle: TextStyle(color: Colors.grey[400]),
-                          border: _border,
-                          enabledBorder: _border,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      _label('설명', optional: true),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _descriptionController,
-                        decoration: InputDecoration(
-                          hintText: '템플릿 용도를 간단히 적어주세요',
-                          hintStyle: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey[400],
-                          ),
-                          border: _border,
-                          enabledBorder: _border,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      _label('참석자', optional: true),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _participantController,
-                        decoration: InputDecoration(
-                          hintText: '쉼표로 구분 (예: 홍길동, 김철수)',
-                          hintStyle: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey[400],
-                          ),
-                          border: _border,
-                          enabledBorder: _border,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      _label('안건'),
-                      const SizedBox(height: 12),
-                      ..._agendaControllers.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final controller = entry.value;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: controller,
-                                  decoration: InputDecoration(
-                                    hintText: '안건 입력',
-                                    hintStyle:
-                                        TextStyle(color: Colors.grey[400]),
-                                    border: _border,
-                                    enabledBorder: _border,
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 14,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              if (_agendaControllers.length > 1)
-                                IconButton(
-                                  onPressed: () => _removeAgenda(idx),
-                                  icon: const Icon(Icons.close),
-                                  color: Colors.red[300],
-                                ),
-                            ],
-                          ),
-                        );
-                      }),
-                      OutlinedButton.icon(
-                        onPressed: _addAgenda,
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('안건 추가'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _primary,
-                          side: const BorderSide(color: _primary),
-                          minimumSize: const Size(double.infinity, 44),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                '안건 추가',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: _primary,
                 ),
-              ),
-
-              const SizedBox(height: 20),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed:
-                          _isSaving ? null : () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: const Text('취소'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: _isSaving ? null : _save,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: _isSaving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : const Text('저장'),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  Widget _label(String text, {bool optional = false}) {
-    return Row(
-      children: [
-        Text(
-          text,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-        ),
-        if (optional) ...[
-          const SizedBox(width: 6),
-          Text(
-            '(선택)',
-            style: TextStyle(fontSize: 12, color: Colors.grey[400]),
-          ),
-        ],
-      ],
     );
   }
 }

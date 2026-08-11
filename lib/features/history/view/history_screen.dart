@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/app_modal.dart';
 import '../../../core/network/error_message.dart';
 import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
@@ -15,25 +16,14 @@ Future<void> _confirmDeleteMeeting(
   int meetingId,
   String title,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('회의 삭제'),
-      content: Text('"$title" 회의를 삭제할까요?\n안건·음성·문서가 모두 삭제되며 되돌릴 수 없어요.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('취소'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          style: TextButton.styleFrom(foregroundColor: const Color(0xFFA32D2D)),
-          child: const Text('삭제'),
-        ),
-      ],
-    ),
+  final ok = await showConfirmModal(
+    context,
+    title: '회의 삭제',
+    message: '"$title" 회의를 삭제할까요?\n안건·음성·문서가 모두 삭제되며 되돌릴 수 없어요.',
+    confirmLabel: '삭제',
+    danger: true,
   );
-  if (ok != true) return;
+  if (!ok) return;
 
   try {
     await ref.read(deleteMeetingProvider)(meetingId);

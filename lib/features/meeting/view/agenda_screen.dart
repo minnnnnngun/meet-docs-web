@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
+import '../../../shared/widgets/app_modal.dart';
 import '../provider/meeting_provider.dart';
 import '../../template/model/template_model.dart';
 import '../../template/provider/template_provider.dart';
@@ -48,7 +49,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
   }
 
   Future<void> _pickTemplate() async {
-    final selected = await showDialog<Template>(
+    final selected = await showAppModal<Template>(
       context: context,
       builder: (_) => const _TemplatePickerDialog(),
     );
@@ -418,7 +419,7 @@ class _AgendaScreenState extends ConsumerState<AgendaScreen> {
   }
 }
 
-// 새 회의 시작 시 저장된 템플릿을 골라 불러오는 다이얼로그
+// 새 회의 시작 시 저장된 템플릿을 골라 불러오는 모달
 class _TemplatePickerDialog extends ConsumerWidget {
   const _TemplatePickerDialog();
 
@@ -426,99 +427,58 @@ class _TemplatePickerDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final templatesAsync = ref.watch(templatesProvider);
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 560),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '템플릿 불러오기',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
+    return AppModal(
+      title: '템플릿 불러오기',
+      subtitle: '저장해둔 안건 템플릿을 골라 폼에 채워넣어요.',
+      icon: Icons.folder_open_rounded,
+      width: 460,
+      maxHeight: 580,
+      content: templatesAsync.when(
+        data: (templates) => templates.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 36),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.inbox_outlined,
+                      size: 34,
+                      color: Colors.grey[350],
                     ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                    iconSize: 20,
-                  ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '저장된 템플릿이 없어요',
+                      style: TextStyle(fontSize: 13.5, color: Colors.grey[500]),
+                    ),
+                  ],
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final t in templates)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: AppModalListTile(
+                        icon: Icons.dashboard_customize_outlined,
+                        title: t.name,
+                        subtitle: '안건 ${t.agendaItems.length}개',
+                        onTap: () => Navigator.pop(context, t),
+                      ),
+                    ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Flexible(
-                child: templatesAsync.when(
-                  data: (templates) => templates.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 40),
-                          child: Center(
-                            child: Text(
-                              '저장된 템플릿이 없어요',
-                              style: TextStyle(color: Colors.grey[500]),
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: templates.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (_, i) {
-                            final t = templates[i];
-                            return InkWell(
-                              onTap: () => Navigator.pop(context, t),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  border:
-                                      Border.all(color: Colors.grey[200]!),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      t.name,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '안건 ${t.agendaItems.length}개',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey[500],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                  loading: () => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (e, _) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: Text('불러오기 실패: $e')),
-                  ),
-                ),
-              ),
-            ],
+        loading: () => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
+        ),
+        error: (e, _) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Center(
+            child: Text(
+              '불러오기 실패: $e',
+              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       ),

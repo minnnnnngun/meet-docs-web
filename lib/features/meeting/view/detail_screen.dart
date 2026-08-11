@@ -9,6 +9,7 @@ import '../../../core/network/error_message.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/app_modal.dart';
 import '../meeting_actions.dart';
 import '../model/meeting_model.dart';
 import '../provider/meeting_provider.dart';
@@ -545,40 +546,7 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
       final markdown = response.data['markdown'] as String? ?? '';
 
       if (!mounted) return;
-      showDialog(
-        context: context,
-        builder: (_) => Dialog(
-          child: Container(
-            width: 600,
-            constraints: const BoxConstraints(maxHeight: 700),
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      '미리보기',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                const Divider(),
-                Flexible(child: Markdown(data: markdown, shrinkWrap: true)),
-              ],
-            ),
-          ),
-        ),
-      );
+      _showMarkdownDialog('미리보기', markdown, icon: Icons.visibility_outlined);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -614,31 +582,27 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
       return;
     }
 
-    final selected = await showDialog<FormatTemplate>(
+    final selected = await showAppModal<FormatTemplate>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('서식 선택'),
-        children: templates
-            .map(
-              (t) => SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, t),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.description_outlined,
-                        size: 18,
-                        color: Color(0xFF378ADD),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(t.name)),
-                    ],
-                  ),
+      builder: (ctx) => AppModal(
+        title: '서식 선택',
+        subtitle: '고른 서식의 형식대로 회의록을 생성해요.',
+        icon: Icons.style_outlined,
+        width: 440,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final t in templates)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: AppModalListTile(
+                  icon: Icons.description_outlined,
+                  title: t.name,
+                  onTap: () => Navigator.pop(ctx, t),
                 ),
               ),
-            )
-            .toList(),
+          ],
+        ),
       ),
     );
     if (selected == null || !mounted) return;
@@ -669,54 +633,47 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
   }
 
   // 마크다운을 모달로 렌더링 (복사 버튼 포함)
-  void _showMarkdownDialog(String title, String markdown) {
-    showDialog(
+  void _showMarkdownDialog(
+    String title,
+    String markdown, {
+    IconData icon = Icons.article_outlined,
+  }) {
+    showAppModal(
       context: context,
-      builder: (_) => Dialog(
-        child: Container(
-          width: 640,
-          constraints: const BoxConstraints(maxHeight: 720),
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: markdown));
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('복사했어요')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.copy, size: 16),
-                    label: const Text('복사'),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const Divider(),
-              Flexible(child: Markdown(data: markdown, shrinkWrap: true)),
-            ],
+      builder: (ctx) => AppModal(
+        title: title,
+        icon: icon,
+        width: 660,
+        maxHeight: 720,
+        scrollable: false,
+        content: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFFAFBFC),
+            border: Border.all(color: const Color(0xFFE6E8EC)),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+          child: Markdown(
+            data: markdown,
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(vertical: 12),
           ),
         ),
+        actions: [
+          AppModalButton.secondary(
+            label: '복사',
+            icon: Icons.copy_rounded,
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: markdown));
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('복사했어요')),
+                );
+              }
+            },
+          ),
+          AppModalButton(label: '닫기', onPressed: () => Navigator.pop(ctx)),
+        ],
       ),
     );
   }

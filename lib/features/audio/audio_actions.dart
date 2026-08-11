@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/api_constants.dart';
 import '../../shared/widgets/rename_dialog.dart';
+import '../../shared/widgets/app_modal.dart';
 import '../meeting/provider/meeting_provider.dart';
 import '../meeting/model/meeting_model.dart';
 
@@ -108,25 +109,14 @@ Future<void> deleteAudio(
   WidgetRef ref,
   int transcriptId,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('음성 파일 삭제'),
-      content: const Text('이 음성 파일을 삭제할까요?'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('취소'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          style: TextButton.styleFrom(foregroundColor: const Color(0xFFA32D2D)),
-          child: const Text('삭제'),
-        ),
-      ],
-    ),
+  final ok = await showConfirmModal(
+    context,
+    title: '음성 파일 삭제',
+    message: '이 음성 파일을 삭제할까요? 되돌릴 수 없어요.',
+    confirmLabel: '삭제',
+    danger: true,
   );
-  if (ok != true) return;
+  if (!ok) return;
 
   try {
     await ref.read(dioProvider).delete(ApiConstants.deleteAudio(transcriptId));
