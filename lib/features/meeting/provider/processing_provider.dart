@@ -1,8 +1,7 @@
-import 'dart:async';
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/error_message.dart';
+import '../../../core/network/poll.dart';
 import 'meeting_provider.dart';
 
 /// 변환 파이프라인 단계.
@@ -54,11 +53,20 @@ class MeetingProcessNotifier extends FamilyNotifier<ProcessState, int> {
       // 1. STT — 백그라운드 변환 시작 후 완료까지 폴링
       state = const ProcessState(ProcessStage.transcribing);
       await dio.post(ApiConstants.processAudio(meetingId));
-      await _waitForTranscription(dio, meetingId);
+      await pollUntilDone(
+        dio,
+        ApiConstants.processStatus(meetingId),
+        timeoutMessage: '변환이 시간 내에 끝나지 않았습니다. 잠시 후 다시 시도해주세요.',
+      );
 
-      // 2. AI 분석
+      // 2. AI 분석 — 이것도 백그라운드로 돌아 완료까지 폴링
       state = const ProcessState(ProcessStage.analyzing);
       await dio.post(ApiConstants.analyzeMeeting(meetingId));
+      await pollUntilDone(
+        dio,
+        ApiConstants.analyzeStatus(meetingId),
+        timeoutMessage: 'AI 정리가 시간 내에 끝나지 않았습니다. 잠시 후 다시 시도해주세요.',
+      );
 
       // 3. 마크다운 저장
       state = const ProcessState(ProcessStage.saving);
@@ -74,34 +82,6 @@ class MeetingProcessNotifier extends FamilyNotifier<ProcessState, int> {
     }
   }
 
-  // 백그라운드 변환이 끝날 때까지 /process-status 를 주기적으로 확인(폴링).
-  Future<void> _waitForTranscription(Dio dio, int meetingId) async {
-    const pollInterval = Duration(seconds: 3);
-    final deadline = DateTime.now().add(const Duration(minutes: 30));
-
-    while (DateTime.now().isBefore(deadline)) {
-      await Future.delayed(pollInterval);
-      Response res;
-      try {
-        res = await dio.get(
-          ApiConstants.processStatus(meetingId),
-          options: Options(validateStatus: (s) => s != null && s < 500),
-        );
-      } catch (_) {
-        // 일시적 네트워크 오류는 무시하고 다음 폴링에서 재시도
-        continue;
-      }
-      final data = res.data;
-      final status = (data is Map) ? data['status'] as String? : null;
-      if (status == 'completed') return;
-      if (status == 'failed') {
-        final err = (data is Map ? data['error'] : null) ?? '변환에 실패했습니다';
-        throw Exception(err);
-      }
-      // 'processing'/'idle' → 계속 폴링
-    }
-    throw Exception('변환이 시간 내에 끝나지 않았습니다. 잠시 후 다시 시도해주세요.');
-  }
 }
 
 /// meetingId별 변환 진행 상태. autoDispose가 아니므로 화면을 떠나도 유지된다.

@@ -12,7 +12,10 @@ class ApiConstants {
   static String processAudio(int id) => '/api/meetings/$id/process';
   // 변환 진행 상태 폴링 (긴 회의는 백그라운드 변환 → 완료까지 주기적으로 확인)
   static String processStatus(int id) => '/api/meetings/$id/process-status';
+  // AI 안건 분석도 백그라운드로 도는 방식 — POST는 즉시 processing만 반환하고
+  // 완료 여부는 analyzeStatus를 폴링해서 확인해야 한다(STT와 동일한 패턴).
   static String analyzeMeeting(int id) => '/api/meetings/$id/analyze';
+  static String analyzeStatus(int id) => '/api/meetings/$id/analyze-status';
   static String saveMarkdown(int id) => '/api/meetings/$id/save-markdown';
   static String savePlatform(int id, String platform) =>
       '/api/meetings/$id/save-$platform';

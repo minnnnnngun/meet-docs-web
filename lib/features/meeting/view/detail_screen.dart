@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/error_message.dart';
+import '../../../core/network/poll.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/status_badge.dart';
@@ -851,17 +852,26 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
     }
     setState(() => _isSaving = true);
     try {
+      // 저장은 즉시 되지만 안건 재정리는 백그라운드로 돈다(STT와 동일한 패턴).
+      // 텍스트가 저장되는 순간 편집 모드는 닫아 원문 보기로 돌아가고, 재정리가
+      // 끝날 때까지는 "수정" 버튼 자리에 진행 표시를 보여준다(_isSaving 유지).
       await ref.read(updateRawTextProvider)(
         widget.meetingId,
         _controller.text.trim(),
       );
+      if (mounted) setState(() => _isEditMode = false);
+
+      await pollUntilDone(
+        ref.read(dioProvider),
+        ApiConstants.analyzeStatus(widget.meetingId),
+        timeoutMessage: '다시 정리가 시간 내에 끝나지 않았습니다. 잠시 후 다시 시도해주세요.',
+      );
+
+      if (!mounted) return;
       ref.invalidate(meetingDetailProvider(widget.meetingId));
-      if (mounted) {
-        setState(() => _isEditMode = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('저장했어요')),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('다시 정리했어요')),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -918,7 +928,7 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
                       ),
                     ],
                   ),
-                  if (!_isEditMode)
+                  if (!_isEditMode && !_isSaving)
                     TextButton.icon(
                       // 수정하려면 내용이 보여야 하므로 함께 펼친다
                       onPressed: () => setState(() {
@@ -927,6 +937,24 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
                       }),
                       icon: const Icon(Icons.edit, size: 16),
                       label: const Text('수정'),
+                    )
+                  else if (!_isEditMode && _isSaving)
+                    // 저장은 끝났고 백그라운드 재정리를 폴링 중인 동안 표시.
+                    // 이 구간엔 "수정"을 다시 누를 수 없게 막아 중복 재정리를 방지한다.
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '다시 정리하는 중...',
+                          style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                        ),
+                      ],
                     ),
                 ],
               ),
