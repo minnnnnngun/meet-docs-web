@@ -1,5 +1,10 @@
 class ApiConstants {
-  static const String baseUrl = 'https://choiseungwoo-meet-docs.hf.space';
+  // 백엔드 주소. AWS(EC2) 배포 시 빌드할 때 주입한다:
+  // flutter build web --dart-define=API_BASE_URL=https://<도메인>
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://choiseungwoo-meet-docs.hf.space',
+  );
   // 백엔드가 요구하는 공유 비밀키(X-API-Key). 소스에 하드코딩하지 않고 빌드 시 주입한다:
   // flutter build web --dart-define=API_KEY=<HF Spaces Secrets에 등록한 값>
   static const String apiKey = String.fromEnvironment('API_KEY');
