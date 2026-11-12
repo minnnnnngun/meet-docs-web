@@ -9,6 +9,14 @@ class ApiConstants {
   // flutter build web --dart-define=API_KEY=<HF Spaces Secrets에 등록한 값>
   static const String apiKey = String.fromEnvironment('API_KEY');
 
+  // 음성 파일 업로드 상한(MB). 서버 상한(backend/routers/audio.py MAX_AUDIO_BYTES)과
+  // 맞춘다 — 서버는 이보다 큰 원본을 DB에 보관하지 못해 재시작 후 잃어버린다.
+  // 서버에 S3를 붙여 상한을 올리면 빌드 시 --dart-define=MAX_UPLOAD_MB=500 으로 맞춘다.
+  static const int maxUploadMb = int.fromEnvironment(
+    'MAX_UPLOAD_MB',
+    defaultValue: 150,
+  );
+
   // meetings
   static const String meetings = '/api/meetings';
   static String meeting(int id) => '/api/meetings/$id';

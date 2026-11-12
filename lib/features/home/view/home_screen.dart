@@ -153,6 +153,21 @@ class _AudioUploadCardState extends ConsumerState<_AudioUploadCard> {
     );
     if (picked == null || picked.bytes.isEmpty) return; // 취소/빈 파일
 
+    // 서버 상한을 넘는 파일은 회의를 만들거나 올리기 전에 막는다
+    // (올린 뒤 거절되면 업로드 시간도 날리고 빈 회의만 남는다).
+    if (picked.bytes.length > ApiConstants.maxUploadMb * 1024 * 1024) {
+      if (!mounted) return;
+      final mb = (picked.bytes.length / 1024 / 1024).toStringAsFixed(0);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '파일이 너무 큽니다 (${mb}MB, 최대 ${ApiConstants.maxUploadMb}MB).',
+          ),
+        ),
+      );
+      return;
+    }
+
     // 변환 시작 전 회의록 제목·음성 이름을 정한다 (기본값은 파일명에서 확장자 제거)
     final base = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
     if (!mounted) return;

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../constants/api_constants.dart';
 
 /// Dio 예외/HTTP 상태코드를 사용자 친화적 한국어 메시지로 변환.
 /// 모든 네트워크 호출의 catch 블록에서 공통으로 사용.
@@ -27,7 +28,8 @@ String friendlyError(Object e) {
     case 404:
       return detail ?? '대상을 찾을 수 없어요 (서버 재시작으로 삭제됐을 수 있어요).';
     case 413:
-      return detail ?? '파일이 너무 큽니다 (최대 25MB).';
+      // 서버 업로드 상한(backend/routers/audio.py MAX_AUDIO_BYTES)과 맞춘다.
+      return detail ?? '파일이 너무 큽니다 (최대 ${ApiConstants.maxUploadMb}MB).';
     case 500:
       return detail ?? '서버 처리 중 오류가 발생했어요.';
     case 502:
