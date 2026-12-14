@@ -20,12 +20,14 @@ class StatusBadge extends StatelessWidget {
   final bool stalled;
   final double fontSize;
 
-  static const _processing = (fg: Color(0xFF2E5F9E), bg: Color(0xFFE4EFFC));
+  static ({Color fg, Color bg}) get _processing => WorkspaceColors.dark
+      ? (fg: const Color(0xFF9CC4F5), bg: const Color(0xFF1E2C42))
+      : (fg: const Color(0xFF2E5F9E), bg: const Color(0xFFE4EFFC));
 
   @override
   Widget build(BuildContext context) {
     final (text, colors) = stalled
-        ? ('중단됨', (fg: const Color(0xFF5D5B75), bg: const Color(0xFFEFEEF6)))
+        ? ('중단됨', (fg: WorkspaceColors.muted, bg: WorkspaceColors.soft))
         : switch (status) {
             MeetingStatus.transcribing => ('변환 중', _processing),
             MeetingStatus.analyzing => ('정리 중', _processing),
@@ -38,7 +40,7 @@ class StatusBadge extends StatelessWidget {
             ),
             MeetingStatus.failed => (
               '실패',
-              (fg: const Color(0xFFB3304F), bg: const Color(0xFFFCE8EE)),
+              (fg: WorkspaceColors.danger, bg: WorkspaceColors.dangerSoft),
             ),
           };
     return Container(

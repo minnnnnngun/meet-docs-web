@@ -128,7 +128,7 @@ class _DefaultTemplateCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 2),
                   child: Icon(
                     Icons.article_outlined,
@@ -214,7 +214,7 @@ class _TemplateCard extends ConsumerWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.space_dashboard_outlined,
                   size: 20,
                   color: WorkspaceColors.primary,
@@ -254,7 +254,7 @@ class _TemplateCard extends ConsumerWidget {
                 template.agendaItems.isEmpty
                     ? '회의 안건 · 안건 1~3 · 결론 · 기타'
                     : '섹션 ${template.agendaItems.length}개',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: WorkspaceColors.primary,
                   fontWeight: FontWeight.w500,
@@ -381,7 +381,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Card(
+    return Card(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: EdgeInsets.all(32),

@@ -55,7 +55,7 @@ class TranscriptScreen extends ConsumerWidget {
                   const SizedBox(height: 14),
                   Text(meeting.title, style: textTheme.headlineMedium),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     '음성에서 받아쓴 원문',
                     style: TextStyle(color: WorkspaceColors.muted),
                   ),
@@ -65,7 +65,7 @@ class TranscriptScreen extends ConsumerWidget {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: rawText.isEmpty
-                          ? const Padding(
+                          ? Padding(
                               padding: EdgeInsets.symmetric(vertical: 28),
                               child: Column(
                                 children: [

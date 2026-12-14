@@ -93,7 +93,7 @@ class TodoScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
         if (byMeeting.isEmpty)
-          const Card(
+          Card(
             child: Padding(
               padding: EdgeInsets.all(32),
               child: Column(
@@ -134,7 +134,7 @@ class _SummaryChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: WorkspaceColors.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: WorkspaceColors.line),
       ),
@@ -212,7 +212,7 @@ class _MeetingTodoCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 20,
                     color: WorkspaceColors.muted,
@@ -221,7 +221,7 @@ class _MeetingTodoCard extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(height: 1, color: WorkspaceColors.line),
+          Divider(height: 1, color: WorkspaceColors.line),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Column(
@@ -289,7 +289,7 @@ class _ActionCheckRow extends ConsumerWidget {
                   if (entry.agenda.isNotEmpty)
                     Text(
                       entry.agenda,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         color: WorkspaceColors.muted,
                       ),

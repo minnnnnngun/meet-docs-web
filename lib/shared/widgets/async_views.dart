@@ -44,7 +44,7 @@ class _LoadingViewState extends State<LoadingView> {
           const SizedBox(height: 20),
           Text(
             widget.message ?? '불러오는 중...',
-            style: const TextStyle(fontSize: 14, color: WorkspaceColors.muted),
+            style: TextStyle(fontSize: 14, color: WorkspaceColors.muted),
           ),
           if (_slow) ...[
             const SizedBox(height: 8),
@@ -53,7 +53,7 @@ class _LoadingViewState extends State<LoadingView> {
               child: Text(
                 '시간이 조금 걸리고 있습니다. 인터넷 연결을 확인해 주세요.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   color: WorkspaceColors.muted,
                   height: 1.5,
@@ -81,14 +81,18 @@ class ErrorRetryView extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.cloud_off_outlined, size: 48, color: Colors.grey[400]),
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 48,
+              color: WorkspaceColors.muted,
+            ),
             const SizedBox(height: 16),
             Text(
               friendlyError(error),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
-                color: Colors.grey[600],
+                color: WorkspaceColors.muted,
                 height: 1.6,
               ),
             ),

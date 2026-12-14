@@ -69,7 +69,7 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: WorkspaceColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: WorkspaceColors.line),
       ),
@@ -84,10 +84,7 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
               Text('원문', style: Theme.of(context).textTheme.titleMedium),
               Text(
                 '${rawText.length}자',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: WorkspaceColors.muted,
-                ),
+                style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
               ),
               if (!_isEditMode && !reanalyzing)
                 TextButton.icon(
@@ -102,7 +99,7 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
               else if (!_isEditMode && reanalyzing)
                 // 저장은 끝났고 이 탭에서 원문 재정리가 진행되는 동안 표시.
                 // 이 구간엔 "수정"을 다시 누를 수 없게 막아 중복 재정리를 방지한다.
-                const Wrap(
+                Wrap(
                   spacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
@@ -184,7 +181,7 @@ class _RawTextEditSectionState extends ConsumerState<_RawTextEditSection> {
                 label: const Text('전체 텍스트 확인하기'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: WorkspaceColors.primary,
-                  side: const BorderSide(color: WorkspaceColors.line),
+                  side: BorderSide(color: WorkspaceColors.line),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),

@@ -132,7 +132,7 @@ class _Conclusion extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             '결론',
             style: TextStyle(
               fontWeight: FontWeight.w600,

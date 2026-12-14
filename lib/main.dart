@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/app_router.dart';
+import 'core/theme/theme_mode_provider.dart';
 import 'core/theme/workspace_theme.dart';
 import 'firebase_options.dart';
 
@@ -40,10 +41,15 @@ class MeetDocsApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themeModeProvider);
+    final dark = mode == ThemeMode.dark;
+    // WorkspaceColors가 전역 getter라, 모드가 바뀌면 key로 트리 전체를 다시 만든다.
     return MaterialApp.router(
+      key: ValueKey(mode),
       title: 'MeetDocs',
       debugShowCheckedModeBanner: false,
-      theme: workspaceTheme(),
+      theme: workspaceTheme(dark: dark),
+      themeMode: mode,
       routerConfig: ref.watch(routerProvider),
     );
   }

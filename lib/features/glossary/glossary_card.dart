@@ -53,7 +53,7 @@ class _GlossaryCardState extends ConsumerState<GlossaryCard> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.spellcheck,
                   size: 20,
                   color: WorkspaceColors.primary,

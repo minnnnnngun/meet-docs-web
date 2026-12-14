@@ -62,7 +62,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           padding: const EdgeInsets.all(32),
                           child: Column(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.description_outlined,
                                 size: 30,
                                 color: WorkspaceColors.primary,
@@ -105,7 +105,7 @@ class _Results extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (meetings.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(32),
         child: Text(
           '검색 결과가 없습니다.',
@@ -151,7 +151,7 @@ class _MeetingCard extends ConsumerWidget {
                       color: WorkspaceColors.primarySoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.description_outlined,
                       size: 19,
                       color: WorkspaceColors.primary,

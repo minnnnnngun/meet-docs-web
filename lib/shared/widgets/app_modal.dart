@@ -16,12 +16,13 @@ import '../../core/theme/workspace_theme.dart';
 //   - appModalField     : 모달 안 텍스트 필드 공통 데코레이션
 // ---------------------------------------------------------------------------
 
-const Color _brand = WorkspaceColors.primary;
-const Color _brandSoft = WorkspaceColors.primarySoft;
-const Color _danger = Color(0xFFA32D2D);
-const Color _dangerSoft = Color(0xFFFBE9E9);
-const Color _ink = WorkspaceColors.ink;
-const Color _line = WorkspaceColors.line;
+// 테마(라이트/다크)가 바뀌면 값이 달라지므로 getter로 둔다(top-level final은 한 번만 계산된다).
+Color get _brand => WorkspaceColors.primary;
+Color get _brandSoft => WorkspaceColors.primarySoft;
+Color get _danger => WorkspaceColors.danger;
+Color get _dangerSoft => WorkspaceColors.dangerSoft;
+Color get _ink => WorkspaceColors.ink;
+Color get _line => WorkspaceColors.line;
 
 /// 커스텀 모달 라우트. 배경을 흐리게 깔고 살짝 확대되며 나타난다.
 Future<T?> showAppModal<T>({
@@ -125,7 +126,7 @@ class AppModal extends StatelessWidget {
             width: width,
             constraints: BoxConstraints(maxHeight: maxHeight),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: WorkspaceColors.surface,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: _line),
               boxShadow: const [
@@ -178,7 +179,7 @@ class AppModal extends StatelessWidget {
                               ),
                               child: Text(
                                 title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700,
                                   color: _ink,
@@ -193,7 +194,7 @@ class AppModal extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 13,
                                   height: 1.5,
-                                  color: Colors.grey[600],
+                                  color: WorkspaceColors.muted,
                                 ),
                               ),
                             ],
@@ -342,7 +343,7 @@ class AppModalLabel extends StatelessWidget {
       children: [
         Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
             color: WorkspaceColors.muted,
@@ -350,7 +351,10 @@ class AppModalLabel extends StatelessWidget {
         ),
         if (optional) ...[
           const SizedBox(width: 6),
-          Text('선택', style: TextStyle(fontSize: 11.5, color: Colors.grey[400])),
+          Text(
+            '선택',
+            style: TextStyle(fontSize: 11.5, color: WorkspaceColors.muted),
+          ),
         ],
       ],
     );
@@ -366,7 +370,7 @@ InputDecoration appModalField({String? hintText}) {
 
   return InputDecoration(
     hintText: hintText,
-    hintStyle: TextStyle(fontSize: 14, color: Colors.grey[400]),
+    hintStyle: TextStyle(fontSize: 14, color: WorkspaceColors.muted),
     isDense: true,
     filled: true,
     fillColor: WorkspaceColors.soft,
@@ -449,7 +453,9 @@ class _AppModalListTileState extends State<AppModalListTile> {
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           decoration: BoxDecoration(
-            color: _hovered ? _brandSoft.withValues(alpha: 0.5) : Colors.white,
+            color: _hovered
+                ? _brandSoft.withValues(alpha: 0.5)
+                : WorkspaceColors.surface,
             border: Border.all(color: _hovered ? _brand : _line),
             borderRadius: BorderRadius.circular(10),
           ),
@@ -465,7 +471,7 @@ class _AppModalListTileState extends State<AppModalListTile> {
                   children: [
                     Text(
                       widget.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                         color: _ink,
@@ -477,7 +483,10 @@ class _AppModalListTileState extends State<AppModalListTile> {
                       const SizedBox(height: 3),
                       Text(
                         widget.subtitle!,
-                        style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: WorkspaceColors.muted,
+                        ),
                       ),
                     ],
                   ],
@@ -486,7 +495,7 @@ class _AppModalListTileState extends State<AppModalListTile> {
               Icon(
                 Icons.chevron_right_rounded,
                 size: 18,
-                color: _hovered ? _brand : Colors.grey[350],
+                color: _hovered ? _brand : WorkspaceColors.line,
               ),
             ],
           ),

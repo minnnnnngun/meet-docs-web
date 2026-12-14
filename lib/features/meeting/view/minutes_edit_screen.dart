@@ -118,7 +118,7 @@ class _MinutesEditScreenState extends ConsumerState<MinutesEditScreen> {
                   : '목록 칸은 한 줄에 한 항목씩 적습니다. 안건 제목이 양식의 칸 이름'
                         '(${meeting.sectionTitles.join(', ')})과 같아야 그 칸에 들어가고, '
                         '아니면 기타에 들어갑니다.',
-              style: const TextStyle(color: WorkspaceColors.muted, height: 1.5),
+              style: TextStyle(color: WorkspaceColors.muted, height: 1.5),
             ),
             const SizedBox(height: 20),
             for (final (i, draft) in drafts.indexed)
@@ -157,16 +157,16 @@ class _MinutesEditScreenState extends ConsumerState<MinutesEditScreen> {
                   child: const Text('취소'),
                 ),
                 const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: _saving
+                FilledButton(
+                  // 변경사항이 없으면 비활성화
+                  onPressed: (_saving || !_dirty) ? null : _save,
+                  child: _saving
                       ? const SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.check, size: 18),
-                  label: const Text('저장'),
+                      : const Text('저장'),
                 ),
               ],
             ),
@@ -231,7 +231,7 @@ class _AgendaEditCardState extends State<_AgendaEditCard> {
               children: [
                 Text(
                   '안건 ${widget.number}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: WorkspaceColors.primary,
                   ),

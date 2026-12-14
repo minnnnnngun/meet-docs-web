@@ -106,10 +106,22 @@ void main() {
   testWidgets('제목이 빈 안건이 있으면 저장하지 않고 알린다', (tester) async {
     await pump(tester);
     await tester.enterText(find.widgetWithText(TextField, '안건 2'), '');
+    await tester.pump();
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
     expect(find.text('제목이 빈 안건이 있습니다.'), findsOneWidget);
     expect((await saved()).single['agenda'], '안건 2');
+  });
+
+  testWidgets('아무것도 고치지 않으면 저장 버튼이 꺼져 있다', (tester) async {
+    await pump(tester);
+    FilledButton save() => tester.widget<FilledButton>(
+      find.ancestor(of: find.text('저장'), matching: find.byType(FilledButton)),
+    );
+    expect(save().onPressed, isNull);
+    await tester.enterText(find.widgetWithText(TextField, '옛 결론'), '새 결론');
+    await tester.pump();
+    expect(save().onPressed, isNotNull);
   });
 }

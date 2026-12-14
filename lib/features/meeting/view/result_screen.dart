@@ -97,7 +97,7 @@ class _Processing extends StatelessWidget {
       children: [
         Text('회의록을 만들고 있어요', style: textTheme.headlineMedium),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           '처리가 끝날 때까지 이 탭을 닫지 마세요. 다른 메뉴로 이동하는 것은 괜찮습니다.',
           style: TextStyle(color: WorkspaceColors.muted),
         ),
@@ -114,7 +114,7 @@ class _Processing extends StatelessWidget {
                     child: Row(
                       children: [
                         if (step > index)
-                          const Icon(
+                          Icon(
                             Icons.check_circle,
                             size: 20,
                             color: WorkspaceColors.primaryDeep,
@@ -128,7 +128,7 @@ class _Processing extends StatelessWidget {
                             ),
                           )
                         else
-                          const Icon(
+                          Icon(
                             Icons.radio_button_unchecked,
                             size: 20,
                             color: WorkspaceColors.muted,
@@ -188,7 +188,7 @@ class _ErrorCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(title, style: theme.textTheme.headlineSmall),
             const SizedBox(height: 8),
-            Text(message, style: const TextStyle(color: WorkspaceColors.muted)),
+            Text(message, style: TextStyle(color: WorkspaceColors.muted)),
             const SizedBox(height: 20),
             Wrap(
               spacing: 10,
@@ -237,7 +237,7 @@ class _Result extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(
+            Icon(
               Icons.check_circle,
               color: WorkspaceColors.primaryDeep,
               size: 26,
@@ -249,7 +249,7 @@ class _Result extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           '${meeting.title} · ${meeting.formattedDate}',
-          style: const TextStyle(color: WorkspaceColors.muted),
+          style: TextStyle(color: WorkspaceColors.muted),
         ),
         const SizedBox(height: 20),
         Wrap(

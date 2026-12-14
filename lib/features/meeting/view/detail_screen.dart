@@ -52,7 +52,7 @@ class DetailScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text(
                   meeting.formattedDate,
-                  style: const TextStyle(color: WorkspaceColors.muted),
+                  style: TextStyle(color: WorkspaceColors.muted),
                 ),
                 if (meeting.participants != null &&
                     meeting.participants!.isNotEmpty)
@@ -60,7 +60,7 @@ class DetailScreen extends ConsumerWidget {
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
                       '참석자: ${meeting.participants}',
-                      style: const TextStyle(color: WorkspaceColors.muted),
+                      style: TextStyle(color: WorkspaceColors.muted),
                     ),
                   ),
                 const SizedBox(height: 16),
@@ -74,13 +74,12 @@ class DetailScreen extends ConsumerWidget {
                       onPressed: () =>
                           renameMeeting(context, ref, meetingId, meeting.title),
                       icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('이름 변경'),
+                      label: const Text('제목 변경'),
                     ),
                     if (meeting.status == MeetingStatus.completed)
-                      OutlinedButton.icon(
+                      OutlinedButton(
                         onPressed: () => context.go('/edit/$meetingId'),
-                        icon: const Icon(Icons.edit_note, size: 18),
-                        label: const Text('회의록 수정'),
+                        child: const Text('회의록 내용 수정'),
                       ),
                     OutlinedButton.icon(
                       onPressed: () => context.push('/transcript/$meetingId'),

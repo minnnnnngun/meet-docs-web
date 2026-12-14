@@ -98,7 +98,7 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: WorkspaceColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: WorkspaceColors.line),
       ),
@@ -123,7 +123,7 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
             label: const Text('미리보기'),
             style: OutlinedButton.styleFrom(
               foregroundColor: WorkspaceColors.primary,
-              side: const BorderSide(color: WorkspaceColors.line),
+              side: BorderSide(color: WorkspaceColors.line),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             ),
           ),

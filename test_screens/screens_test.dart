@@ -122,7 +122,9 @@ void main() {
     bool signedIn = true,
     bool guest = false,
     String? tapText,
+    bool dark = false,
   }) async {
+    addTearDown(() => workspaceTheme(dark: false));
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -150,7 +152,7 @@ void main() {
             router = ref.watch(routerProvider);
             return MaterialApp.router(
               debugShowCheckedModeBanner: false,
-              theme: workspaceTheme(),
+              theme: workspaceTheme(dark: dark),
               routerConfig: router,
             );
           },
@@ -197,6 +199,33 @@ void main() {
   );
   testWidgets('detail', (t) => shoot(t, 'detail', '/detail/m1'));
   testWidgets('edit', (t) => shoot(t, 'edit', '/edit/m1'));
+  testWidgets('dark-home', (t) => shoot(t, 'dark-home', '/', dark: true));
+  testWidgets(
+    'dark-detail',
+    (t) => shoot(t, 'dark-detail', '/detail/m1', dark: true),
+  );
+  testWidgets(
+    'dark-templates',
+    (t) => shoot(t, 'dark-templates', '/templates', dark: true),
+  );
+  testWidgets(
+    'dark-history',
+    (t) => shoot(t, 'dark-history', '/history', dark: true),
+  );
+  testWidgets(
+    'dark-modal',
+    (t) => shoot(
+      t,
+      'dark-modal',
+      '/templates',
+      tapText: '양식 보기',
+      dark: true,
+    ),
+  );
+  testWidgets(
+    'dark-login',
+    (t) => shoot(t, 'dark-login', '/login', signedIn: false, dark: true),
+  );
   testWidgets('result', (t) => shoot(t, 'result', '/result/m2'));
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));

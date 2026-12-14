@@ -1,27 +1,39 @@
 import 'package:flutter/material.dart';
 
 /// MeetDocs 색. 로고(하늘색 → 라벤더 → 연분홍 구슬)에서 뽑았다.
+/// 다크/라이트에 따라 값이 바뀌는 getter다. [dark]는 앱 최상단에서 테마 모드에 맞춰 설정한다.
 abstract final class WorkspaceColors {
+  static bool dark = false;
+  static Color _c(int light, int darkV) => Color(dark ? darkV : light);
+
   /// 버튼·선택 표시 등 주 색(흰 글자 대비 4.5:1 이상).
-  static const primary = Color(0xFF6656DB);
-  static const primaryDeep = Color(0xFF4B3EBF);
-  static const primarySoft = Color(0xFFEEEBFD);
+  static Color get primary => _c(0xFF6656DB, 0xFF8B7DF0);
+  static Color get primaryDeep => _c(0xFF4B3EBF, 0xFFB7AEFA);
+  static Color get primarySoft => _c(0xFFEEEBFD, 0xFF2D2A52);
 
   static const sky = Color(0xFF7FB0EA);
   static const lavender = Color(0xFFA99DEB);
   static const pink = Color(0xFFE6A2CF);
 
-  static const ink = Color(0xFF1E1B3A);
-  static const muted = Color(0xFF67648A);
-  static const canvas = Color(0xFFF6F5FC);
-  static const line = Color(0xFFE6E3F4);
-  static const soft = Color(0xFFFBFAFF);
+  static Color get ink => _c(0xFF1E1B3A, 0xFFECEAFB);
+  static Color get muted => _c(0xFF67648A, 0xFFA9A6C8);
+  static Color get canvas => _c(0xFFF6F5FC, 0xFF14131F);
+  static Color get line => _c(0xFFE6E3F4, 0xFF34314F);
+  static Color get soft => _c(0xFFFBFAFF, 0xFF1D1B2E);
 
-  /// 로고와 같은 흐름의 밝은 배경 그라데이션(글자는 ink).
-  static const heroGradient = LinearGradient(
+  /// 삭제·실패 같은 위험 표시.
+  static Color get danger => _c(0xFFA32D2D, 0xFFF08A8A);
+  static Color get dangerSoft => _c(0xFFFBE9E9, 0xFF3A2026);
+
+  static Color get surface => _c(0xFFFFFFFF, 0xFF1A1829);
+
+  /// 로고와 같은 흐름의 배경 그라데이션(글자는 ink).
+  static LinearGradient get heroGradient => LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFDDE9FB), Color(0xFFE9E3FC), Color(0xFFF9E4F1)],
+    colors: dark
+        ? const [Color(0xFF1B2236), Color(0xFF211E3A), Color(0xFF2E1F33)]
+        : const [Color(0xFFDDE9FB), Color(0xFFE9E3FC), Color(0xFFF9E4F1)],
   );
 
   /// 로고 색 그대로의 진한 그라데이션(장식용).
@@ -32,15 +44,19 @@ abstract final class WorkspaceColors {
   );
 }
 
-ThemeData workspaceTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: WorkspaceColors.primary)
-      .copyWith(
+ThemeData workspaceTheme({bool dark = false}) {
+  WorkspaceColors.dark = dark;
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: WorkspaceColors.primary,
+        brightness: dark ? Brightness.dark : Brightness.light,
+      ).copyWith(
         primary: WorkspaceColors.primary,
-        onPrimary: Colors.white,
+        onPrimary: dark ? const Color(0xFF14131F) : Colors.white,
         primaryContainer: WorkspaceColors.primarySoft,
         onPrimaryContainer: WorkspaceColors.primaryDeep,
         secondary: WorkspaceColors.primaryDeep,
-        surface: Colors.white,
+        surface: WorkspaceColors.surface,
         onSurface: WorkspaceColors.ink,
         onSurfaceVariant: WorkspaceColors.muted,
         outline: WorkspaceColors.muted,
@@ -53,6 +69,7 @@ ThemeData workspaceTheme() {
     fontFamilyFallback: const ['NanumGothic'],
     scaffoldBackgroundColor: WorkspaceColors.canvas,
     dividerColor: WorkspaceColors.line,
+    brightness: dark ? Brightness.dark : Brightness.light,
   );
   final buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(12),
@@ -68,12 +85,12 @@ ThemeData workspaceTheme() {
       displayColor: WorkspaceColors.ink,
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: WorkspaceColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: WorkspaceColors.line),
+        side: BorderSide(color: WorkspaceColors.line),
         borderRadius: BorderRadius.circular(18),
       ),
     ),
@@ -100,8 +117,8 @@ ThemeData workspaceTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: WorkspaceColors.primaryDeep,
-        backgroundColor: Colors.white,
-        side: const BorderSide(color: WorkspaceColors.line),
+        backgroundColor: WorkspaceColors.surface,
+        side: BorderSide(color: WorkspaceColors.line),
         minimumSize: const Size(0, 44),
         shape: buttonShape,
       ),
@@ -115,14 +132,14 @@ ThemeData workspaceTheme() {
     ),
     checkboxTheme: CheckboxThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-      side: const BorderSide(color: WorkspaceColors.lavender, width: 1.6),
+      side: BorderSide(color: WorkspaceColors.lavender, width: 1.6),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
+    progressIndicatorTheme: ProgressIndicatorThemeData(
       color: WorkspaceColors.primary,
       linearTrackColor: WorkspaceColors.primarySoft,
       circularTrackColor: WorkspaceColors.primarySoft,
     ),
-    listTileTheme: const ListTileThemeData(
+    listTileTheme: ListTileThemeData(
       titleTextStyle: TextStyle(
         fontFamily: 'Pretendard',
         fontFamilyFallback: ['NanumGothic'],
@@ -137,9 +154,12 @@ ThemeData workspaceTheme() {
       enabledBorder: inputBorder(WorkspaceColors.line),
       focusedBorder: inputBorder(WorkspaceColors.primary, 1.6),
     ),
-    snackBarTheme: const SnackBarThemeData(
+    snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: WorkspaceColors.ink,
+      backgroundColor: dark ? WorkspaceColors.soft : WorkspaceColors.ink,
+      contentTextStyle: TextStyle(
+        color: dark ? WorkspaceColors.ink : Colors.white,
+      ),
     ),
   );
 }

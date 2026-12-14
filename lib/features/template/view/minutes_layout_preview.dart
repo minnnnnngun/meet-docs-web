@@ -11,7 +11,7 @@ class MinutesLayoutPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const ink = TextStyle(color: WorkspaceColors.ink, height: 1.5);
+    final ink = TextStyle(color: WorkspaceColors.ink, height: 1.5);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
@@ -27,13 +27,13 @@ class MinutesLayoutPreview extends StatelessWidget {
           listBullet: ink.copyWith(fontSize: 14),
           h2: ink.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
           h2Padding: const EdgeInsets.only(top: 4),
-          h3: const TextStyle(
+          h3: TextStyle(
             color: WorkspaceColors.primary,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
           blockSpacing: 8,
-          horizontalRuleDecoration: const BoxDecoration(
+          horizontalRuleDecoration: BoxDecoration(
             border: Border(top: BorderSide(color: WorkspaceColors.line)),
           ),
         ),

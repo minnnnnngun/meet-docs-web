@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/theme_mode_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'app_modal.dart';
@@ -37,7 +38,7 @@ class WorkspaceScaffold extends StatelessWidget {
                 ),
           drawer: desktop
               ? null
-              : const Drawer(
+              : Drawer(
                   width: 260,
                   backgroundColor: WorkspaceColors.soft,
                   child: SafeArea(child: Sidebar(inDrawer: true)),
@@ -123,7 +124,7 @@ class Sidebar extends StatelessWidget {
         ),
       ),
       child: Material(
-        color: Colors.white,
+        color: WorkspaceColors.surface,
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(14, 20, 14, 20),
           child: Column(
@@ -196,8 +197,31 @@ class Sidebar extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 12),
-              const Divider(height: 1, color: WorkspaceColors.line),
+              Divider(height: 1, color: WorkspaceColors.line),
               const SizedBox(height: 8),
+              Consumer(
+                builder: (context, ref, _) {
+                  final dark = ref.watch(themeModeProvider) == ThemeMode.dark;
+                  return ListTile(
+                    leading: Icon(
+                      dark
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
+                      size: 19,
+                    ),
+                    title: Text(dark ? '라이트 모드' : '다크 모드'),
+                    minTileHeight: 45,
+                    horizontalTitleGap: 10,
+                    dense: true,
+                    textColor: WorkspaceColors.muted,
+                    iconColor: WorkspaceColors.muted,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    onTap: ref.read(themeModeProvider.notifier).toggle,
+                  );
+                },
+              ),
               Consumer(
                 builder: (context, ref, _) => ListTile(
                   leading: const Icon(Icons.logout, size: 19),

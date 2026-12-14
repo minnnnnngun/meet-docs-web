@@ -127,7 +127,7 @@ class _RecordingDialogState extends ConsumerState<_RecordingDialog> {
               Text(
                 _recording ? '녹음 중입니다. 이 탭을 닫지 마세요. (최대 2시간)' : '마이크를 준비하는 중…',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: WorkspaceColors.muted),
+                style: TextStyle(color: WorkspaceColors.muted),
               ),
             ],
           ],

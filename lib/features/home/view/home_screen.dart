@@ -302,10 +302,7 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
                     ? _status
                     : 'MP3, WAV, M4A, WEBM 등 · 최대 $maxUploadMb MB · 2시간 이하',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: WorkspaceColors.muted,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: WorkspaceColors.muted, fontSize: 13),
               ),
             ),
           ],
@@ -334,7 +331,7 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               '양식을 고르고 파일을 올리면 AI가 안건과 결론을 정리합니다.',
               style: TextStyle(
                 color: WorkspaceColors.muted,
@@ -358,7 +355,7 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
           decoration: BoxDecoration(
             gradient: WorkspaceColors.heroGradient,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white, width: 1.5),
+            border: Border.all(color: WorkspaceColors.surface, width: 1.5),
           ),
           child: Padding(
             padding: EdgeInsets.all(wide ? 28 : 18),
@@ -418,7 +415,7 @@ class _RecentPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: WorkspaceColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: WorkspaceColors.line),
       ),
@@ -469,7 +466,7 @@ class _MeetingItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: WorkspaceColors.surface,
       child: InkWell(
         onTap: () => context.push(
           meeting.status == MeetingStatus.completed
@@ -496,7 +493,7 @@ class _MeetingItem extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${meeting.createdAt.month}월 ${meeting.createdAt.day}일',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         color: WorkspaceColors.muted,
                       ),
@@ -507,7 +504,7 @@ class _MeetingItem extends StatelessWidget {
               const SizedBox(width: 8),
               MeetingStatusBadge(meeting),
               const SizedBox(width: 6),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 17,
                 color: WorkspaceColors.muted,
@@ -543,7 +540,7 @@ class _ListNotice extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: WorkspaceColors.muted, height: 1.4),
+            style: TextStyle(color: WorkspaceColors.muted, height: 1.4),
           ),
           if (onRetry != null)
             TextButton(onPressed: onRetry, child: const Text('다시 시도')),

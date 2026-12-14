@@ -17,7 +17,7 @@ class _ActionChecklist extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             '할 일',
             style: TextStyle(
               fontSize: 12,

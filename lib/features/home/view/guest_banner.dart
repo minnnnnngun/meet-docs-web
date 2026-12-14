@@ -26,15 +26,12 @@ class GuestBanner extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.science_outlined,
-            color: WorkspaceColors.primaryDeep,
-          ),
+          Icon(Icons.science_outlined, color: WorkspaceColors.primaryDeep),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               '체험 모드 · 내가 만든 회의록만 보이며, 하루 $guestDailyLimit건까지 만들 수 있어요 ($quota)',
-              style: const TextStyle(color: WorkspaceColors.ink),
+              style: TextStyle(color: WorkspaceColors.ink),
             ),
           ),
         ],

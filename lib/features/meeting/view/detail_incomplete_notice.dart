@@ -18,7 +18,7 @@ class _IncompleteNotice extends StatelessWidget {
         : meeting.status == MeetingStatus.failed
         ? (
             Icons.error_outline,
-            const Color(0xFFA32D2D),
+            WorkspaceColors.danger,
             '변환에 실패했어요',
             meeting.error ?? '음성을 회의록으로 정리하는 중 문제가 생겼어요.',
             '자세히 보기',
@@ -36,7 +36,7 @@ class _IncompleteNotice extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: WorkspaceColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: WorkspaceColors.line),
       ),
@@ -53,7 +53,7 @@ class _IncompleteNotice extends StatelessWidget {
           Text(
             desc,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: WorkspaceColors.muted),
+            style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
           ),
           const SizedBox(height: 20),
           OutlinedButton(
@@ -62,7 +62,7 @@ class _IncompleteNotice extends StatelessWidget {
                 : context.push('/result/${meeting.id}'),
             style: OutlinedButton.styleFrom(
               foregroundColor: WorkspaceColors.primary,
-              side: const BorderSide(color: WorkspaceColors.line),
+              side: BorderSide(color: WorkspaceColors.line),
             ),
             child: Text(actionLabel),
           ),
