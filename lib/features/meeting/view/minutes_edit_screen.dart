@@ -6,6 +6,7 @@ import '../../../core/network/error_message.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../shared/widgets/app_modal.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../../shared/widgets/motion.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../model/agenda_draft.dart';
 import '../model/meeting_model.dart';
@@ -81,7 +82,7 @@ class _MinutesEditScreenState extends ConsumerState<MinutesEditScreen> {
           _drafts ??= meeting.agendaItems.map(AgendaDraft.fromItem).toList();
           return _body(meeting);
         },
-        loading: () => const LoadingView(),
+        loading: () => const DetailSkeleton(),
         error: (e, _) => ErrorRetryView(
           error: e,
           onRetry: () =>

@@ -200,4 +200,22 @@ void main() {
     expect(find.text('결론'), findsNWidgets(2));
     expect(find.text('안건 1'), findsNothing);
   });
+
+  test('기본 양식에서 번호뿐인 안건 제목은 내용으로 채워 보여 준다', () {
+    final md = MeetingMinutesLayout([
+      AgendaItem(agenda: '서버 도입', order: 0),
+      AgendaItem(agenda: '안건 2', order: 1, content: '다음 방문 일정을 정했다.'),
+    ]).toMarkdown();
+    expect(md, contains('2. 다음 방문 일정을 정했다'));
+    expect(md, isNot(contains('2. 안건 2')));
+  });
+
+  test('맞춤 양식은 칸 이름과 정확히 같은 제목으로 칸을 찾는다', () {
+    final layout = MeetingMinutesLayout(
+      [AgendaItem(agenda: '안건 1', order: 0, content: '내용')],
+      sectionTitles: const ['안건 1'],
+    );
+    expect(layout.sections.single.items, hasLength(1));
+    expect(layout.other, isEmpty);
+  });
 }

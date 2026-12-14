@@ -199,3 +199,29 @@ final _agendaPrefix = RegExp(
 /// 화면이 번호를 따로 매기므로 겹치지 않게 한다. 머리말만 있으면 그대로 둔다.
 String cleanAgendaTitle(String raw) =>
     _agendaPrefix.firstMatch(raw)?.group(1) ?? raw.trim();
+
+// 빈 제목은 '기타'로 보내는 기존 규칙을 따르므로 채우지 않는다.
+final _placeholderTitle = RegExp(r'^\s*(?:안건\s*\d*|\d+)\s*$');
+final _sentenceEnd = RegExp(r'[.!?。\n]');
+const _maxDerivedTitle = 30;
+
+/// 화면에 보일 안건 제목. AI가 "안건 2"처럼 번호뿐인 제목을 주면
+/// 요약 → 결론 → 첫 논의 내용의 첫 문장으로 제목을 만든다. 재료가 없으면 원래 제목.
+String agendaTitleOf(AgendaItem item) {
+  final cleaned = cleanAgendaTitle(item.agenda);
+  if (!_placeholderTitle.hasMatch(cleaned)) return cleaned;
+  final source =
+      [
+            item.content,
+            item.decision,
+            item.discussions.isEmpty ? null : item.discussions.first,
+          ]
+          .map((t) => t?.trim() ?? '')
+          .firstWhere((t) => t.isNotEmpty, orElse: () => '');
+  if (source.isEmpty) return cleaned;
+  final first = source.split(_sentenceEnd).first.trim();
+  final sentence = first.isEmpty ? source : first;
+  return sentence.length > _maxDerivedTitle
+      ? '${sentence.substring(0, _maxDerivedTitle)}…'
+      : sentence;
+}

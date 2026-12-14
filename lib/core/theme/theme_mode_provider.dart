@@ -8,12 +8,12 @@ export 'theme_store_base.dart';
 
 final themeStoreProvider = Provider<ThemeStore>((ref) => PlatformThemeStore());
 
-/// 라이트/다크 전환. 선택은 브라우저에 기억된다(기본: 라이트).
+/// 라이트/다크 전환. 선택은 브라우저에 기억된다(기본: 다크).
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
-  ThemeMode build() => ref.read(themeStoreProvider).read() == 'dark'
-      ? ThemeMode.dark
-      : ThemeMode.light;
+  ThemeMode build() => ref.read(themeStoreProvider).read() == 'light'
+      ? ThemeMode.light
+      : ThemeMode.dark;
 
   void set(ThemeMode mode) {
     state = mode;

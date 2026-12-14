@@ -1,5 +1,6 @@
 // 디자인 확인용 화면 캡처. 일반 테스트(flutter test)에는 포함되지 않는다.
 // 실행: flutter test test_screens --update-goldens  → test_screens/out/*.png
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -13,9 +14,12 @@ import 'package:meet_docs_web/core/router/auth_redirect.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meet_docs_web/core/firebase/firebase_providers.dart';
 import 'package:meet_docs_web/core/router/app_router.dart';
+import 'package:meet_docs_web/core/theme/theme_mode_provider.dart';
 import 'package:meet_docs_web/core/theme/workspace_theme.dart';
 import 'package:meet_docs_web/core/utils/clock_provider.dart';
 import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
+import 'package:meet_docs_web/features/meeting/provider/meeting_provider.dart';
+import 'package:meet_docs_web/features/todo/model/todo_entry.dart';
 
 Future<void> _font(String family, String path) async {
   final loader = FontLoader(family)
@@ -103,6 +107,15 @@ Future<FakeFirebaseFirestore> _seed() async {
   return db;
 }
 
+class _FixedThemeStore implements ThemeStore {
+  _FixedThemeStore(this.value);
+  final String value;
+  @override
+  String? read() => value;
+  @override
+  void write(String v) {}
+}
+
 void main() {
   setUpAll(() async {
     final sdk = '${Platform.environment['HOME']}/development/flutter';
@@ -123,6 +136,7 @@ void main() {
     bool guest = false,
     String? tapText,
     bool dark = false,
+    bool loading = false,
   }) async {
     addTearDown(() => workspaceTheme(dark: false));
     tester.view.physicalSize = size;
@@ -138,8 +152,22 @@ void main() {
       ProviderScope(
         overrides: [
           firestoreProvider.overrideWithValue(db),
+          themeStoreProvider.overrideWithValue(
+            _FixedThemeStore(dark ? 'dark' : 'light'),
+          ),
           firebaseAuthProvider.overrideWithValue(auth),
           clockProvider.overrideWith((ref) => Stream.value(_now)),
+          if (loading) ...[
+            meetingsWithAgendaProvider.overrideWith(
+              (ref) => StreamController<List<Meeting>>().stream,
+            ),
+            todosProvider.overrideWith(
+              (ref) => StreamController<List<TodoEntry>>().stream,
+            ),
+            meetingDetailProvider.overrideWith(
+              (ref, id) => StreamController<Meeting>().stream,
+            ),
+          ],
           if (guest) ...[
             authStatusProvider.overrideWith(
               (ref) => Stream.value(AuthStatus.guest),
@@ -178,6 +206,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
     }
+    // 등장 애니메이션(최대 약 0.6초)이 끝난 뒤 찍는다.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('out/$name.png'),
@@ -191,6 +223,19 @@ void main() {
     (t) => shoot(t, 'home-mobile', '/', size: const Size(390, 844)),
   );
   testWidgets('history', (t) => shoot(t, 'history', '/history'));
+  testWidgets('loading-home', (t) => shoot(t, 'loading-home', '/', loading: true));
+  testWidgets(
+    'loading-history',
+    (t) => shoot(t, 'loading-history', '/history', loading: true),
+  );
+  testWidgets(
+    'loading-detail',
+    (t) => shoot(t, 'loading-detail', '/detail/m1', loading: true),
+  );
+  testWidgets(
+    'dark-loading-home',
+    (t) => shoot(t, 'dark-loading-home', '/', loading: true, dark: true),
+  );
   testWidgets('todos', (t) => shoot(t, 'todos', '/todos'));
   testWidgets('templates', (t) => shoot(t, 'templates', '/templates'));
   testWidgets(
@@ -229,6 +274,17 @@ void main() {
   testWidgets('result', (t) => shoot(t, 'result', '/result/m2'));
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
+  testWidgets(
+    'login-wide',
+    (t) => shoot(
+      t,
+      'login-wide',
+      '/login',
+      signedIn: false,
+      dark: true,
+      size: const Size(1920, 1080),
+    ),
+  );
   testWidgets(
     'home-record',
     (t) => shoot(t, 'home-record', '/', tapText: '지금 녹음하기'),

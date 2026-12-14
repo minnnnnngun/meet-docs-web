@@ -8,6 +8,8 @@ import '../../../core/theme/workspace_theme.dart';
 import '../../../core/utils/clock_provider.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../../shared/widgets/motion.dart';
+import '../../../shared/widgets/todo_check.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/app_modal.dart';
 import '../meeting_actions.dart';
@@ -117,7 +119,7 @@ class DetailScreen extends ConsumerWidget {
             ),
           ),
         ),
-        loading: () => const LoadingView(),
+        loading: () => const DetailSkeleton(),
         error: (e, _) => ErrorRetryView(
           error: e,
           onRetry: () => ref.invalidate(meetingDetailProvider(meetingId)),

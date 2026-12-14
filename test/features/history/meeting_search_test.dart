@@ -44,7 +44,9 @@ void main() {
   testWidgets('검색창에 입력하면 목록이 좁혀지고, 없으면 안내한다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [meetingsProvider.overrideWith((ref) => Stream.value(_all))],
+        overrides: [
+          meetingsWithAgendaProvider.overrideWith((ref) => Stream.value(_all)),
+        ],
         child: MaterialApp(
           theme: workspaceTheme(),
           home: const HistoryScreen(),

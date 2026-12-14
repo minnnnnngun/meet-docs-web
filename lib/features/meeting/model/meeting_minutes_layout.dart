@@ -33,7 +33,7 @@ class MeetingMinutesLayout {
     if (titles.isNotEmpty) {
       final groups = {for (final key in titles.keys) key: <AgendaItem>[]};
       for (final (_, item) in sorted) {
-        (groups[topicName(item).toLowerCase()] ?? other).add(item);
+        (groups[_groupKey(item)] ?? other).add(item);
       }
       return MeetingMinutesLayout._([
         for (final entry in titles.entries)
@@ -68,10 +68,15 @@ class MeetingMinutesLayout {
   static String _normalizedName(String value) =>
       value.replaceAll(_whitespace, ' ').trim();
 
+  /// 화면·파일에 보일 안건 이름(번호뿐인 제목은 내용으로 채운다). "기타"면 빈 문자열.
   static String topicName(AgendaItem item) {
-    final name = _normalizedName(cleanAgendaTitle(item.agenda));
+    final name = _normalizedName(agendaTitleOf(item));
     return name == '기타' ? '' : name;
   }
+
+  /// 맞춤 양식의 칸을 찾을 때는 AI가 준 제목을 그대로 비교한다.
+  static String _groupKey(AgendaItem item) =>
+      _normalizedName(cleanAgendaTitle(item.agenda)).toLowerCase();
 
   String numberedTitle(int index) => '${index + 1}. ${sections[index].title}';
 

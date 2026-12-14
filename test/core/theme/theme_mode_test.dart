@@ -12,20 +12,20 @@ class _MemoryStore implements ThemeStore {
 }
 
 void main() {
-  test('저장된 값이 없으면 라이트, dark면 다크로 시작한다', () {
+  test('저장된 값이 없으면 다크, light를 골라 뒀으면 라이트로 시작한다', () {
     final store = _MemoryStore();
     var c = ProviderContainer(
       overrides: [themeStoreProvider.overrideWithValue(store)],
     );
-    expect(c.read(themeModeProvider), ThemeMode.light);
+    expect(c.read(themeModeProvider), ThemeMode.dark);
     c.dispose();
 
-    store.value = 'dark';
+    store.value = 'light';
     c = ProviderContainer(
       overrides: [themeStoreProvider.overrideWithValue(store)],
     );
     addTearDown(c.dispose);
-    expect(c.read(themeModeProvider), ThemeMode.dark);
+    expect(c.read(themeModeProvider), ThemeMode.light);
   });
 
   test('toggle은 모드를 바꾸고 선택을 저장한다', () {
@@ -35,10 +35,10 @@ void main() {
     );
     addTearDown(c.dispose);
     c.read(themeModeProvider.notifier).toggle();
-    expect(c.read(themeModeProvider), ThemeMode.dark);
-    expect(store.value, 'dark');
-    c.read(themeModeProvider.notifier).toggle();
     expect(c.read(themeModeProvider), ThemeMode.light);
     expect(store.value, 'light');
+    c.read(themeModeProvider.notifier).toggle();
+    expect(c.read(themeModeProvider), ThemeMode.dark);
+    expect(store.value, 'dark');
   });
 }

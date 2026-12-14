@@ -3,6 +3,7 @@ import '../../core/theme/theme_mode_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'app_modal.dart';
+import 'meetdocs_logo.dart';
 
 import '../../core/theme/workspace_theme.dart';
 import '../../features/auth/provider/auth_provider.dart';
@@ -92,8 +93,9 @@ class Sidebar extends StatelessWidget {
   final bool inDrawer;
 
   static const destinations = [
+    (Icons.home_outlined, '홈', '/'),
     (Icons.description_outlined, '회의록 기록', '/history'),
-    (Icons.checklist_outlined, '할 일', '/todos'),
+    (Icons.check_box_outlined, '할 일', '/todos'),
     (Icons.dashboard_customize_outlined, '회의 템플릿', '/templates'),
   ];
 
@@ -115,7 +117,7 @@ class Sidebar extends StatelessWidget {
     }
 
     return Container(
-      width: 226,
+      width: 250,
       decoration: BoxDecoration(
         border: Border(
           right: BorderSide(
@@ -132,55 +134,30 @@ class Sidebar extends StatelessWidget {
             children: [
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => navigate('/'),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    foregroundColor: WorkspaceColors.ink,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Image.asset(
-                        'assets/meet-docs-icon.png',
-                        width: 43,
-                        height: 43,
-                        excludeFromSemantics: true,
-                      ),
-                      const SizedBox(width: 8),
-                      const Flexible(
-                        child: Text(
-                          'MeetDocs',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 23,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.7,
-                          ),
-                        ),
-                      ),
-                    ],
+                child: InkWell(
+                  onTap: () => navigate('/'),
+                  borderRadius: BorderRadius.circular(10),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    child: MeetDocsLogo(),
                   ),
                 ),
               ),
-              const SizedBox(height: 29),
-              FilledButton.icon(
-                onPressed: () => navigate('/'),
-                icon: const Icon(Icons.upload_file_outlined, size: 20),
-                label: const Text('파일로 회의록 만들기'),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 28),
               for (final (icon, label, target) in destinations)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: ListTile(
                     leading: Icon(icon, size: 19),
-                    title: Text(label),
+                    title: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: activePath == target
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
                     minVerticalPadding: 8,
                     minTileHeight: 45,
                     horizontalTitleGap: 10,
@@ -188,17 +165,22 @@ class Sidebar extends StatelessWidget {
                     selected: activePath == target,
                     selectedTileColor: WorkspaceColors.primarySoft,
                     selectedColor: WorkspaceColors.primary,
-                    textColor: WorkspaceColors.muted,
-                    iconColor: WorkspaceColors.muted,
+                    textColor: WorkspaceColors.ink,
+                    iconColor: WorkspaceColors.ink,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                     onTap: () => navigate(target),
                   ),
                 ),
-              const SizedBox(height: 12),
-              Divider(height: 1, color: WorkspaceColors.line),
-              const SizedBox(height: 8),
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.only(left: 14, bottom: 6),
+                child: Text(
+                  '설정',
+                  style: TextStyle(fontSize: 12, color: WorkspaceColors.muted),
+                ),
+              ),
               Consumer(
                 builder: (context, ref, _) {
                   final dark = ref.watch(themeModeProvider) == ThemeMode.dark;
@@ -213,8 +195,8 @@ class Sidebar extends StatelessWidget {
                     minTileHeight: 45,
                     horizontalTitleGap: 10,
                     dense: true,
-                    textColor: WorkspaceColors.muted,
-                    iconColor: WorkspaceColors.muted,
+                    textColor: WorkspaceColors.ink,
+                    iconColor: WorkspaceColors.ink,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -229,8 +211,8 @@ class Sidebar extends StatelessWidget {
                   minTileHeight: 45,
                   horizontalTitleGap: 10,
                   dense: true,
-                  textColor: WorkspaceColors.muted,
-                  iconColor: WorkspaceColors.muted,
+                  textColor: WorkspaceColors.ink,
+                  iconColor: WorkspaceColors.ink,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),

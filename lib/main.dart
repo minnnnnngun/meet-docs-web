@@ -41,6 +41,9 @@ class MeetDocsApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // 화면(Navigator)은 GlobalKey라 key를 바꿔도 그대로 옮겨지고, const 위젯은
+    // 다시 그려지지 않는다. 전역 색을 쓰는 곳이 옛 색으로 남지 않게 모두 다시 그린다.
+    ref.listen(themeModeProvider, (_, _) => _rebuildEverything());
     final mode = ref.watch(themeModeProvider);
     final dark = mode == ThemeMode.dark;
     // WorkspaceColors가 전역 getter라, 모드가 바뀌면 key로 트리 전체를 다시 만든다.
@@ -53,4 +56,13 @@ class MeetDocsApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
     );
   }
+}
+
+void _rebuildEverything() {
+  void visit(Element element) {
+    element.markNeedsBuild();
+    element.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }

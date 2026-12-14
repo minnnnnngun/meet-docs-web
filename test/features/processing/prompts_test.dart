@@ -46,4 +46,8 @@ void main() {
     expect(transcribePrompt(), isNot(contains('용어')));
     expect(analyzePrompt('원문', const []), isNot(contains('용어')));
   });
+
+  test('기본 양식이면 번호만 있는 안건 제목을 쓰지 말라고 지시한다', () {
+    expect(analyzePrompt('원문', const []), contains('번호만 쓰지 마세요'));
+  });
 }

@@ -3,18 +3,40 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../recording/recording_dialog.dart';
 import '../../../core/theme/workspace_theme.dart';
+import '../../../shared/widgets/todo_check.dart';
 import '../../../core/utils/web_file_picker.dart';
+import '../../../shared/widgets/meeting_chip.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/upload_title_dialog.dart';
+import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../../meeting/model/meeting_model.dart';
 import '../../processing/audio/audio_preparer.dart';
 import '../../processing/processing_provider.dart';
 import '../../template/model/template_model.dart';
 import '../../template/provider/template_provider.dart';
+import '../../todo/model/todo_entry.dart';
+import '../dashboard.dart';
 import 'guest_banner.dart';
+import '../../../shared/widgets/motion.dart';
 import '../../../core/network/error_message.dart';
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
+/// "12월 14일 22:07"
+String shortDateTime(DateTime d) {
+  final l = d.toLocal();
+  return '${l.month}월 ${l.day}일 ${_two(l.hour)}:${_two(l.minute)}';
+}
+
+/// "12월 14일 오후 10:07"
+String koreanDateTime(DateTime d) {
+  final l = d.toLocal();
+  final pm = l.hour >= 12;
+  final h = l.hour % 12 == 0 ? 12 : l.hour % 12;
+  return '${l.month}월 ${l.day}일 ${pm ? '오후' : '오전'} $h:${_two(l.minute)}';
+}
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key, this.templateId});
@@ -23,71 +45,471 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final meetings = ref.watch(meetingsProvider);
+    final meetingsAsync = ref.watch(meetingsWithAgendaProvider);
+    final todosAsync = ref.watch(todosProvider);
+    final meetings = meetingsAsync.valueOrNull ?? const <Meeting>[];
+    final todos = todosAsync.valueOrNull ?? const <TodoEntry>[];
+
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const GuestBanner(),
+        _StatsRow(
+          stats: dashboardStats(meetings, todos),
+          loading: !meetingsAsync.hasValue || !todosAsync.hasValue,
+        ),
+        const SizedBox(height: 28),
+        _UploadWorkspace(
+          key: ValueKey(templateId),
+          initialTemplateId: templateId,
+        ),
+        const SizedBox(height: 44),
+        _SectionHeader(
+          title: '다가오는 할 일',
+          trailing: IconButton.filledTonal(
+            tooltip: '할 일 모두 보기',
+            onPressed: () => context.go('/todos'),
+            style: IconButton.styleFrom(
+              backgroundColor: WorkspaceColors.primarySoft,
+              foregroundColor: WorkspaceColors.primary,
+              fixedSize: const Size(48, 48),
+            ),
+            icon: const Icon(Icons.add),
+          ),
+        ),
+        const SizedBox(height: 12),
+        todosAsync.when(
+          data: (list) {
+            final upcoming = upcomingTodos(list);
+            return upcoming.isEmpty
+                ? const _ListNotice('아직 정리된 할 일이 없어요.')
+                : Column(
+                    children: [
+                      Divider(height: 1, color: WorkspaceColors.line),
+                      for (final (i, t) in upcoming.indexed)
+                        FadeSlideIn(
+                          key: ValueKey(
+                            '${t.meetingId}/${t.agendaItemId}/${t.index}',
+                          ),
+                          index: i,
+                          child: _TodoRow(entry: t),
+                        ),
+                    ],
+                  );
+          },
+          loading: () => const SkeletonRows(count: 3),
+          error: (e, _) => _ListNotice(
+            friendlyError(e),
+            onRetry: () => ref.invalidate(todosProvider),
+          ),
+        ),
+        const SizedBox(height: 44),
+        _SectionHeader(
+          title: '최근 회의록',
+          trailing: TextButton(
+            onPressed: () => context.go('/history'),
+            child: const Text(
+              '전체 보기',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        meetingsAsync.when(
+          data: (items) => items.isEmpty
+              ? const _ListNotice('저장된 회의록이 없습니다.')
+              : Column(
+                  children: [
+                    Divider(height: 1, color: WorkspaceColors.line),
+                    for (final (i, m) in items.take(4).indexed)
+                      FadeSlideIn(
+                        key: ValueKey(m.id),
+                        index: i,
+                        child: _MeetingRow(meeting: m),
+                      ),
+                  ],
+                ),
+          loading: () => const SkeletonRows(count: 4, leading: 0),
+          error: (e, _) => _ListNotice(
+            friendlyError(e),
+            onRetry: () => ref.invalidate(meetingsWithAgendaProvider),
+          ),
+        ),
+      ],
+    );
 
     return WorkspaceScaffold(
       title: '홈',
       body: SingleChildScrollView(
         child: WorkspacePage(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const GuestBanner(),
-              _UploadWorkspace(
-                key: ValueKey(templateId),
-                initialTemplateId: templateId,
-              ),
-              const SizedBox(height: 28),
-              _RecentPanel(
-                title: '최근 회의록',
-                icon: Icons.description_outlined,
-                onViewAll: () => context.go('/history'),
-                child: meetings.when(
-                  data: (items) => items.isEmpty
-                      ? const _ListNotice('저장된 회의록이 없습니다.')
-                      : LayoutBuilder(
-                          builder: (context, bounds) {
-                            final recent = items.take(6).toList();
-                            if (bounds.maxWidth < 720) {
-                              return Column(
-                                children: [
-                                  for (final item in recent)
-                                    _MeetingItem(meeting: item),
-                                ],
-                              );
-                            }
-                            // 넓은 화면은 두 열.
-                            final half = (recent.length + 1) ~/ 2;
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (final column in [
-                                  recent.take(half),
-                                  recent.skip(half),
-                                ])
-                                  Expanded(
-                                    child: Column(
-                                      children: [
-                                        for (final item in column)
-                                          _MeetingItem(meeting: item),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                  loading: () => const _ListNotice('회의록 불러오는 중', loading: true),
-                  error: (error, _) => _ListNotice(
-                    friendlyError(error),
-                    onRetry: () => ref.invalidate(meetingsProvider),
-                  ),
-                ),
-              ),
-            ],
+          maxWidth: 1180,
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final activity = _ActivityPanel(
+                events: buildActivity(meetings),
+                loading: !meetingsAsync.hasValue,
+              );
+              if (bounds.maxWidth < 1000) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [main, const SizedBox(height: 44), activity],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: main),
+                  const SizedBox(width: 56),
+                  SizedBox(width: 320, child: activity),
+                ],
+              );
+            },
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({required this.stats, this.loading = false});
+
+  final DashboardStats stats;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      ('회의록', stats.meetings, WorkspaceColors.ink),
+      ('남은 할 일', stats.pending, WorkspaceColors.ink),
+      ('한 일', stats.done, WorkspaceColors.primary),
+      ('처리 실패', stats.failed, WorkspaceColors.danger),
+    ];
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        // 넓으면 한 줄에 넷, 좁으면 둘씩.
+        final perRow = bounds.maxWidth >= 520 ? 4 : 2;
+        return Wrap(
+          runSpacing: 16,
+          children: [
+            for (final (label, value, color) in items)
+              SizedBox(
+                width: bounds.maxWidth / perRow,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: WorkspaceColors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    loading
+                        ? const SkeletonNumber()
+                        : CountUp(
+                            value: value,
+                            style: TextStyle(
+                              fontSize: 36,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.8,
+                              color: color,
+                            ),
+                          ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, this.trailing});
+
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 27,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.6,
+                color: WorkspaceColors.ink,
+              ),
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+  }
+}
+
+class _TodoRow extends ConsumerWidget {
+  const _TodoRow({required this.entry});
+
+  final TodoEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return CheckAndLeave(
+      checked: entry.checked,
+      onCommit: (v) => setActionChecked(
+        context,
+        ref,
+        entry.meetingId,
+        entry.agendaItemId,
+        entry.index,
+        entry.text,
+        v,
+      ),
+      builder: (context, checked, onChanged) => Container(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: WorkspaceColors.line)),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CheckPop(
+              checked: checked,
+              child: Checkbox(
+                value: checked,
+                semanticLabel: entry.text,
+                activeColor: WorkspaceColors.primary,
+                onChanged: onChanged,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    StrikeText(
+                      entry.text,
+                      struck: checked,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: WorkspaceColors.ink,
+                      ),
+                    ),
+                    if (entry.agenda.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        entry.agenda,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: WorkspaceColors.muted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: MeetingChip(entry.meetingTitle),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MeetingRow extends StatelessWidget {
+  const _MeetingRow({required this.meeting});
+
+  final Meeting meeting;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = meetingSubtitle(meeting);
+    return InkWell(
+      onTap: () => context.push(
+        meeting.status == MeetingStatus.completed
+            ? '/detail/${meeting.id}'
+            : '/result/${meeting.id}',
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: WorkspaceColors.line)),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    meeting.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: WorkspaceColors.ink,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: WorkspaceColors.muted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            Text(
+              shortDateTime(meeting.createdAt),
+              style: TextStyle(fontSize: 14, color: WorkspaceColors.muted),
+            ),
+            const SizedBox(width: 16),
+            MeetingStatusBadge(meeting, fontSize: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActivityPanel extends StatelessWidget {
+  const _ActivityPanel({required this.events, this.loading = false});
+
+  final List<ActivityEvent> events;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            '활동',
+            style: TextStyle(
+              fontSize: 27,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+              color: WorkspaceColors.ink,
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        if (loading)
+          const SkeletonRows(count: 3, leading: 12, trailing: false)
+        else if (events.isEmpty)
+          Text('아직 활동이 없어요.', style: TextStyle(color: WorkspaceColors.muted))
+        else
+          for (final (i, e) in events.indexed)
+            FadeSlideIn(
+              key: ValueKey('${e.subject}/${e.message}/${e.at}'),
+              index: i,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 22,
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 4),
+                          Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: e.failed
+                                    ? WorkspaceColors.danger
+                                    : WorkspaceColors.primary,
+                                width: 2.4,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Container(
+                              width: 1,
+                              color: i == events.length - 1
+                                  ? Colors.transparent
+                                  : WorkspaceColors.line,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: e.subject,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: e.message.startsWith('가 ')
+                                        ? e.message
+                                        : ' ${e.message}',
+                                  ),
+                                ],
+                              ),
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                height: 1.45,
+                                color: WorkspaceColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              koreanDateTime(e.at),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: WorkspaceColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+      ],
     );
   }
 }
@@ -206,322 +628,178 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
       for (final t in templateList)
         if (t.id == _templateId) ...t.participants,
     ];
-    final form = Card(
+    final disabled = _busy || selectedName == null;
+
+    final picker = Container(
+      height: 46,
+      padding: const EdgeInsets.only(left: 16, right: 8),
+      decoration: BoxDecoration(
+        color: WorkspaceColors.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: WorkspaceColors.line),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _templateId,
+          borderRadius: BorderRadius.circular(12),
+          onChanged: _busy
+              ? null
+              : (id) {
+                  if (id != null) setState(() => _templateId = id);
+                },
+          items: [
+            for (final entry in options.entries)
+              DropdownMenuItem(
+                value: entry.key,
+                child: Text(entry.value, overflow: TextOverflow.ellipsis),
+              ),
+            if (selectedName == null)
+              DropdownMenuItem(
+                value: _templateId,
+                enabled: false,
+                child: Text(
+                  templates.isLoading ? '양식 불러오는 중' : '선택한 양식이 없습니다',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    return CustomPaint(
+      painter: _DashedBorderPainter(color: WorkspaceColors.line, radius: 18),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(28, 26, 28, 26),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const _IconTile(Icons.upload_file_outlined, size: 42),
-                const SizedBox(width: 12),
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: WorkspaceColors.primarySoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.file_upload_outlined,
+                    color: WorkspaceColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 16),
                 Expanded(
-                  child: Text(
-                    '음성 파일 업로드',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '음성 파일로 회의록 만들기',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: WorkspaceColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Semantics(
+                        liveRegion: _busy,
+                        child: Text(
+                          _busy
+                              ? _status
+                              : 'MP3, WAV, M4A, WEBM · 최대 ${maxUploadMb}MB · 2시간 이하',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: WorkspaceColors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            InputDecorator(
-              decoration: const InputDecoration(labelText: '회의록 양식'),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  isDense: true,
-                  value: _templateId,
-                  onChanged: _busy
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('양식', style: TextStyle(color: WorkspaceColors.muted)),
+                picker,
+                FilledButton(
+                  onPressed: disabled
                       ? null
-                      : (id) {
-                          if (id != null) setState(() => _templateId = id);
-                        },
-                  items: [
-                    for (final entry in options.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(
-                          entry.value,
-                          overflow: TextOverflow.ellipsis,
+                      : () => _pickAndUpload(
+                          selectedName,
+                          selectedSections,
+                          selectedParticipants,
                         ),
-                      ),
-                    if (selectedName == null)
-                      DropdownMenuItem(
-                        value: _templateId,
-                        enabled: false,
-                        child: Text(
-                          templates.isLoading ? '양식 불러오는 중' : '선택한 양식이 없습니다',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
+                  child: const Text('파일 선택'),
                 ),
-              ),
+                OutlinedButton.icon(
+                  onPressed: disabled
+                      ? null
+                      : () => _pickAndUpload(
+                          selectedName,
+                          selectedSections,
+                          selectedParticipants,
+                          record: true,
+                        ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 46),
+                  ),
+                  icon: const Icon(Icons.mic_none_rounded, size: 18),
+                  label: const Text('지금 녹음하기'),
+                ),
+              ],
             ),
             if (templates.hasError ||
                 selectedName == null && !templates.isLoading)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => ref.invalidate(templatesProvider),
-                  icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: const Text('맞춤 양식 다시 불러오기'),
-                ),
+              TextButton.icon(
+                onPressed: () => ref.invalidate(templatesProvider),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('맞춤 양식 다시 불러오기'),
               ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: _busy || selectedName == null
-                  ? null
-                  : () => _pickAndUpload(
-                      selectedName,
-                      selectedSections,
-                      selectedParticipants,
-                    ),
-              icon: const Icon(Icons.folder_open_rounded),
-              label: const Text('파일 선택'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _busy || selectedName == null
-                  ? null
-                  : () => _pickAndUpload(
-                      selectedName,
-                      selectedSections,
-                      selectedParticipants,
-                      record: true,
-                    ),
-              icon: const Icon(Icons.mic_rounded),
-              label: const Text('지금 녹음하기'),
-            ),
-            const SizedBox(height: 8),
-            Semantics(
-              liveRegion: _busy,
-              child: Text(
-                _busy
-                    ? _status
-                    : 'MP3, WAV, M4A, WEBM 등 · 최대 $maxUploadMb MB · 2시간 이하',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: WorkspaceColors.muted, fontSize: 13),
-              ),
-            ),
           ],
         ),
       ),
     );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 760;
-        final intro = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              container: true,
-              header: true,
-              child: Text(
-                '음성 파일로\n회의록 만들기',
-                style: TextStyle(
-                  color: WorkspaceColors.ink,
-                  fontSize: wide ? 47 : 32,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1.2,
-                  height: 1.12,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '양식을 고르고 파일을 올리면 AI가 안건과 결론을 정리합니다.',
-              style: TextStyle(
-                color: WorkspaceColors.muted,
-                fontSize: 16,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: () => context.go('/templates'),
-              icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
-              label: const Text('회의 템플릿 관리'),
-              style: TextButton.styleFrom(
-                foregroundColor: WorkspaceColors.primaryDeep,
-                padding: const EdgeInsets.symmetric(horizontal: 0),
-              ),
-            ),
-          ],
-        );
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: WorkspaceColors.heroGradient,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: WorkspaceColors.surface, width: 1.5),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(wide ? 28 : 18),
-            child: wide
-                ? Row(
-                    children: [
-                      Expanded(child: intro),
-                      const SizedBox(width: 28),
-                      SizedBox(width: 370, child: form),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [intro, const SizedBox(height: 12), form],
-                  ),
-          ),
-        );
-      },
-    );
   }
 }
 
-class _IconTile extends StatelessWidget {
-  const _IconTile(this.icon, {this.size = 36});
+class _DashedBorderPainter extends CustomPainter {
+  _DashedBorderPainter({required this.color, required this.radius});
 
-  final IconData icon;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: WorkspaceColors.primarySoft,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Icon(icon, size: 20, color: WorkspaceColors.primary),
-    );
-  }
-}
-
-class _RecentPanel extends StatelessWidget {
-  const _RecentPanel({
-    required this.title,
-    required this.icon,
-    required this.onViewAll,
-    required this.child,
-  });
-
-  final String title;
-  final IconData icon;
-  final VoidCallback onViewAll;
-  final Widget child;
+  final Color color;
+  final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: WorkspaceColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: WorkspaceColors.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 9, 9, 9),
-            child: Row(
-              children: [
-                _IconTile(icon),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: onViewAll,
-                  iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                  label: const Text('전체 보기'),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, thickness: 1),
-          child,
-        ],
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    for (final metric in path.computeMetrics()) {
+      for (double d = 0; d < metric.length; d += 9) {
+        canvas.drawPath(metric.extractPath(d, d + 4.5), paint);
+      }
+    }
   }
-}
-
-class _MeetingItem extends StatelessWidget {
-  const _MeetingItem({required this.meeting});
-
-  final Meeting meeting;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: WorkspaceColors.surface,
-      child: InkWell(
-        onTap: () => context.push(
-          meeting.status == MeetingStatus.completed
-              ? '/detail/${meeting.id}'
-              : '/result/${meeting.id}',
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      meeting.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${meeting.createdAt.month}월 ${meeting.createdAt.day}일',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: WorkspaceColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              MeetingStatusBadge(meeting),
-              const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 17,
-                color: WorkspaceColors.muted,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  bool shouldRepaint(_DashedBorderPainter old) => old.color != color;
 }
 
 class _ListNotice extends StatelessWidget {
-  const _ListNotice(this.message, {this.loading = false, this.onRetry});
+  const _ListNotice(this.message, {this.onRetry});
 
   final String message;
-  final bool loading;
   final VoidCallback? onRetry;
 
   @override
@@ -530,13 +808,6 @@ class _ListNotice extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: Column(
         children: [
-          if (loading) ...[
-            const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(height: 10),
-          ],
           Text(
             message,
             textAlign: TextAlign.center,

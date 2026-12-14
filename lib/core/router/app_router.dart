@@ -14,13 +14,26 @@ import '../../features/template/view/template_screen.dart';
 import '../../features/todo/view/todo_screen.dart';
 
 // 애니메이션 없는 페이지 헬퍼
-CustomTransitionPage _noTransition(Widget child) {
+/// 화면 전환: 짧게 서서히 나타나며 살짝 올라온다(동작 줄이기면 바로 바뀜).
+CustomTransitionPage _page(Widget child) {
   return CustomTransitionPage(
     child: child,
-    transitionDuration: Duration.zero,
+    transitionDuration: const Duration(milliseconds: 220),
     reverseTransitionDuration: Duration.zero,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-        child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+      final t = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: t,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, 0.012),
+            end: Offset.zero,
+          ).animate(t),
+          child: child,
+        ),
+      );
+    },
   );
 }
 
@@ -39,11 +52,11 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: loginPath,
-        pageBuilder: (context, state) => _noTransition(const LoginScreen()),
+        pageBuilder: (context, state) => _page(const LoginScreen()),
       ),
       GoRoute(
         path: '/',
-        pageBuilder: (context, state) => _noTransition(
+        pageBuilder: (context, state) => _page(
           HomeScreen(templateId: state.uri.queryParameters['template']),
         ),
       ),
@@ -56,39 +69,37 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/templates',
-        pageBuilder: (context, state) => _noTransition(const TemplateScreen()),
+        pageBuilder: (context, state) => _page(const TemplateScreen()),
       ),
       GoRoute(
         path: '/todos',
-        pageBuilder: (context, state) => _noTransition(const TodoScreen()),
+        pageBuilder: (context, state) => _page(const TodoScreen()),
       ),
       GoRoute(path: '/recording/:meetingId', redirect: (_, _) => '/'),
       GoRoute(
         path: '/result/:meetingId',
-        pageBuilder: (context, state) => _noTransition(
-          ResultScreen(meetingId: state.pathParameters['meetingId']!),
-        ),
+        pageBuilder: (context, state) =>
+            _page(ResultScreen(meetingId: state.pathParameters['meetingId']!)),
       ),
       GoRoute(
         path: '/detail/:meetingId',
-        pageBuilder: (context, state) => _noTransition(
-          DetailScreen(meetingId: state.pathParameters['meetingId']!),
-        ),
+        pageBuilder: (context, state) =>
+            _page(DetailScreen(meetingId: state.pathParameters['meetingId']!)),
       ),
       GoRoute(
         path: '/edit/:meetingId',
-        pageBuilder: (context, state) => _noTransition(
+        pageBuilder: (context, state) => _page(
           MinutesEditScreen(meetingId: state.pathParameters['meetingId']!),
         ),
       ),
       GoRoute(
         path: '/history',
-        pageBuilder: (context, state) => _noTransition(const HistoryScreen()),
+        pageBuilder: (context, state) => _page(const HistoryScreen()),
       ),
       GoRoute(path: '/audio', redirect: (_, _) => '/history'),
       GoRoute(
         path: '/transcript/:meetingId',
-        pageBuilder: (context, state) => _noTransition(
+        pageBuilder: (context, state) => _page(
           TranscriptScreen(meetingId: state.pathParameters['meetingId']!),
         ),
       ),

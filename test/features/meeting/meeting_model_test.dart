@@ -196,4 +196,41 @@ void main() {
     final m = Meeting.fromFirestore(await ref.get());
     expect(m.isStalled(DateTime.now()), isFalse);
   });
+
+  group('agendaTitleOf', () {
+    test('제대로 된 제목은 그대로(번호 머리말만 뗀다)', () {
+      expect(
+        agendaTitleOf(AgendaItem(agenda: '안건 1: 서버 도입', order: 0)),
+        '서버 도입',
+      );
+    });
+
+    test('"안건 2"처럼 번호뿐이면 요약의 첫 문장으로 제목을 만든다', () {
+      final item = AgendaItem(
+        agenda: '안건 2',
+        order: 1,
+        content: '다음 방문은 12월 19일 토요일 오후 1시로 정했다. 일정 문제가 생기면 금요일로 옮긴다.',
+      );
+      expect(agendaTitleOf(item), '다음 방문은 12월 19일 토요일 오후 1시로 정했다');
+    });
+
+    test('요약이 길면 줄이고, 요약이 없으면 결론에서 만든다', () {
+      final long = AgendaItem(agenda: '안건', order: 0, content: '가' * 60);
+      expect(agendaTitleOf(long), '${'가' * 30}…');
+      final fromDecision = AgendaItem(
+        agenda: '3',
+        order: 0,
+        decision: '구직 컴퓨터를 서버로 쓴다.',
+      );
+      expect(agendaTitleOf(fromDecision), '구직 컴퓨터를 서버로 쓴다');
+    });
+
+    test('만들 재료가 없으면 원래 제목을 두고, 빈 제목은 채우지 않는다(기타로 간다)', () {
+      expect(agendaTitleOf(AgendaItem(agenda: '안건 3', order: 2)), '안건 3');
+      expect(
+        agendaTitleOf(AgendaItem(agenda: ' ', order: 0, content: '공지')),
+        '',
+      );
+    });
+  });
 }

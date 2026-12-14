@@ -269,4 +269,15 @@ void main() {
     final meeting = (await db.doc('meetings/$id').get()).data()!;
     expect(meeting['editedAt'], isNotNull);
   });
+
+  test('watchAllWithAgenda: 최근 회의 먼저, 안건을 order 순으로 붙인다', () async {
+    final id = await seedMeeting();
+    final list = await repo.watchAllWithAgenda().first;
+    expect(list.single.id, id);
+    expect(list.single.agendaItems.map((i) => i.agenda), ['예산', '배포']);
+  });
+
+  test('watchAllWithAgenda: 회의가 없으면 빈 목록', () async {
+    expect(await repo.watchAllWithAgenda().first, isEmpty);
+  });
 }

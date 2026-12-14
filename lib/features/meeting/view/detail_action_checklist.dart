@@ -34,32 +34,31 @@ class _ActionChecklist extends ConsumerWidget {
                   SizedBox(
                     width: 44,
                     height: 44,
-                    child: Checkbox(
-                      value: item.isActionChecked(i),
-                      onChanged: (v) => setActionChecked(
-                        context,
-                        ref,
-                        meetingId,
-                        item.id,
-                        i,
-                        actions[i],
-                        v ?? false,
+                    child: CheckPop(
+                      checked: item.isActionChecked(i),
+                      child: Checkbox(
+                        value: item.isActionChecked(i),
+                        onChanged: (v) => setActionChecked(
+                          context,
+                          ref,
+                          meetingId,
+                          item.id,
+                          i,
+                          actions[i],
+                          v ?? false,
+                        ),
+                        activeColor: WorkspaceColors.primaryDeep,
                       ),
-                      activeColor: WorkspaceColors.primaryDeep,
                     ),
                   ),
                   Expanded(
-                    child: Text(
+                    child: StrikeText(
                       actions[i],
+                      struck: item.isActionChecked(i),
                       style: TextStyle(
                         fontSize: 14,
                         height: 1.4,
-                        color: item.isActionChecked(i)
-                            ? WorkspaceColors.muted
-                            : WorkspaceColors.ink,
-                        decoration: item.isActionChecked(i)
-                            ? TextDecoration.lineThrough
-                            : null,
+                        color: WorkspaceColors.ink,
                       ),
                     ),
                   ),

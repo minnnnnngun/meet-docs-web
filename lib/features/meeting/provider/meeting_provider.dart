@@ -16,6 +16,11 @@ final meetingsProvider = StreamProvider<List<Meeting>>(
 );
 
 /// 회의 하나(안건 포함).
+/// 안건까지 붙은 회의 목록(홈·회의록 기록 화면).
+final meetingsWithAgendaProvider = StreamProvider<List<Meeting>>(
+  (ref) => ref.watch(meetingRepositoryProvider).watchAllWithAgenda(),
+);
+
 final meetingDetailProvider = StreamProvider.family<Meeting, String>(
   (ref, id) => ref.watch(meetingRepositoryProvider).watch(id),
 );

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/workspace_theme.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../../shared/widgets/motion.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../provider/meeting_provider.dart';
 
@@ -95,7 +96,7 @@ class TranscriptScreen extends ConsumerWidget {
             ),
           );
         },
-        loading: () => const LoadingView(),
+        loading: () => const DetailSkeleton(),
         error: (error, _) => ErrorRetryView(
           error: error,
           onRetry: () => ref.invalidate(meetingDetailProvider(meetingId)),

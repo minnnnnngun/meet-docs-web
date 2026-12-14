@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../shared/widgets/motion.dart';
 import '../../../core/network/error_message.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../core/utils/clock_provider.dart';
@@ -68,7 +69,7 @@ class ResultScreen extends ConsumerWidget {
                 MeetingStatus.completed => _Result(meeting: meeting),
               };
             },
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const DetailSkeleton(),
             error: (e, _) => Text('오류: ${friendlyError(e)}'),
           ),
         ),

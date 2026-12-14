@@ -35,9 +35,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: workspaceTheme(dark: true),
-        home: const Scaffold(
-          body: StatusBadge(status: MeetingStatus.failed),
-        ),
+        home: const Scaffold(body: StatusBadge(status: MeetingStatus.failed)),
       ),
     );
     final box = tester.widget<Container>(

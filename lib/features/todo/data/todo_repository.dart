@@ -49,7 +49,7 @@ class TodoRepository {
               meetingTitle: meeting.title,
               meetingCreatedAt: meeting.createdAt,
               agendaItemId: item.id,
-              agenda: cleanAgendaTitle(item.agenda),
+              agenda: agendaTitleOf(item),
               index: i,
               text: item.actionItems[i],
               checked: item.isActionChecked(i),

@@ -34,6 +34,23 @@ class MeetingRepository {
       .snapshots()
       .map((s) => s.docs.map(Meeting.fromFirestore).toList());
 
+  /// 목록 화면용: 회의마다 안건까지 붙인다(제목 아래 안건 요약에 쓴다).
+  Stream<List<Meeting>> watchAllWithAgenda() => switchMapStream(
+    _meetings.orderBy('createdAt', descending: true).snapshots(),
+    (QuerySnapshot<Map<String, dynamic>> snap) => combineLatestList([
+      for (final doc in snap.docs)
+        _items(doc.id)
+            .orderBy('order')
+            .snapshots()
+            .map(
+              (items) => Meeting.fromFirestore(
+                doc,
+                agendaItems: items.docs.map(AgendaItem.fromFirestore).toList(),
+              ),
+            ),
+    ]),
+  );
+
   Stream<Meeting> watch(String id) => combineLatest2(
     _meetings.doc(id).snapshots(),
     _items(id).orderBy('order').snapshots(),

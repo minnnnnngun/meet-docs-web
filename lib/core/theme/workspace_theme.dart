@@ -6,35 +6,34 @@ abstract final class WorkspaceColors {
   static bool dark = false;
   static Color _c(int light, int darkV) => Color(dark ? darkV : light);
 
-  /// 버튼·선택 표시 등 주 색(흰 글자 대비 4.5:1 이상).
-  static Color get primary => _c(0xFF6656DB, 0xFF8B7DF0);
-  static Color get primaryDeep => _c(0xFF4B3EBF, 0xFFB7AEFA);
-  static Color get primarySoft => _c(0xFFEEEBFD, 0xFF2D2A52);
+  /// 강조 색(초록): 선택된 메뉴, 링크, 체크, 완료 표시.
+  static Color get primary => _c(0xFF1F7A4A, 0xFF5CC98A);
+  static Color get primaryDeep => _c(0xFF17603A, 0xFF8FDCAE);
+  static Color get primarySoft => _c(0xFFE8F3EC, 0xFF1C3127);
+
+  /// 주 버튼(검정 알약 모양). 다크에서는 흰색.
+  static Color get strong => _c(0xFF141414, 0xFFF4F4F5);
+  static Color get onStrong => _c(0xFFFFFFFF, 0xFF141414);
 
   static const sky = Color(0xFF7FB0EA);
   static const lavender = Color(0xFFA99DEB);
   static const pink = Color(0xFFE6A2CF);
 
-  static Color get ink => _c(0xFF1E1B3A, 0xFFECEAFB);
-  static Color get muted => _c(0xFF67648A, 0xFFA9A6C8);
-  static Color get canvas => _c(0xFFF6F5FC, 0xFF14131F);
-  static Color get line => _c(0xFFE6E3F4, 0xFF34314F);
-  static Color get soft => _c(0xFFFBFAFF, 0xFF1D1B2E);
+  static Color get ink => _c(0xFF141414, 0xFFF4F4F5);
+  static Color get muted => _c(0xFF6E6E73, 0xFFA1A1AA);
+  static Color get canvas => _c(0xFFFFFFFF, 0xFF111113);
+  static Color get line => _c(0xFFE9E9EB, 0xFF2C2C31);
+  static Color get soft => _c(0xFFF5F5F6, 0xFF1C1C20);
 
   /// 삭제·실패 같은 위험 표시.
-  static Color get danger => _c(0xFFA32D2D, 0xFFF08A8A);
-  static Color get dangerSoft => _c(0xFFFBE9E9, 0xFF3A2026);
+  static Color get danger => _c(0xFFB42318, 0xFFF28B82);
+  static Color get dangerSoft => _c(0xFFFDECEA, 0xFF3A1F1F);
 
-  static Color get surface => _c(0xFFFFFFFF, 0xFF1A1829);
+  static Color get surface => _c(0xFFFFFFFF, 0xFF18181B);
 
-  /// 로고와 같은 흐름의 배경 그라데이션(글자는 ink).
-  static LinearGradient get heroGradient => LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: dark
-        ? const [Color(0xFF1B2236), Color(0xFF211E3A), Color(0xFF2E1F33)]
-        : const [Color(0xFFDDE9FB), Color(0xFFE9E3FC), Color(0xFFF9E4F1)],
-  );
+  /// 예전 배경 그라데이션(남은 곳 호환용). 새 디자인은 단색을 쓴다.
+  static LinearGradient get heroGradient =>
+      LinearGradient(colors: [soft, soft]);
 
   /// 로고 색 그대로의 진한 그라데이션(장식용).
   static const brandGradient = LinearGradient(
@@ -52,7 +51,7 @@ ThemeData workspaceTheme({bool dark = false}) {
         brightness: dark ? Brightness.dark : Brightness.light,
       ).copyWith(
         primary: WorkspaceColors.primary,
-        onPrimary: dark ? const Color(0xFF14131F) : Colors.white,
+        onPrimary: dark ? const Color(0xFF111113) : Colors.white,
         primaryContainer: WorkspaceColors.primarySoft,
         onPrimaryContainer: WorkspaceColors.primaryDeep,
         secondary: WorkspaceColors.primaryDeep,
@@ -72,7 +71,7 @@ ThemeData workspaceTheme({bool dark = false}) {
     brightness: dark ? Brightness.dark : Brightness.light,
   );
   final buttonShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: BorderRadius.circular(999),
   );
   OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
       OutlineInputBorder(
@@ -91,7 +90,7 @@ ThemeData workspaceTheme({bool dark = false}) {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: WorkspaceColors.line),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
@@ -105,6 +104,9 @@ ThemeData workspaceTheme({bool dark = false}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: WorkspaceColors.strong,
+        foregroundColor: WorkspaceColors.onStrong,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         minimumSize: const Size(0, 44),
         shape: buttonShape,
         textStyle: const TextStyle(
@@ -116,7 +118,8 @@ ThemeData workspaceTheme({bool dark = false}) {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: WorkspaceColors.primaryDeep,
+        foregroundColor: WorkspaceColors.ink,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         backgroundColor: WorkspaceColors.surface,
         side: BorderSide(color: WorkspaceColors.line),
         minimumSize: const Size(0, 44),
@@ -125,14 +128,14 @@ ThemeData workspaceTheme({bool dark = false}) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: WorkspaceColors.primaryDeep,
+        foregroundColor: WorkspaceColors.primary,
         minimumSize: const Size(0, 44),
         shape: buttonShape,
       ),
     ),
     checkboxTheme: CheckboxThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-      side: BorderSide(color: WorkspaceColors.lavender, width: 1.6),
+      side: BorderSide(color: WorkspaceColors.muted, width: 1.4),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: WorkspaceColors.primary,
@@ -149,10 +152,10 @@ ThemeData workspaceTheme({bool dark = false}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: WorkspaceColors.soft,
+      fillColor: WorkspaceColors.surface,
       border: inputBorder(WorkspaceColors.line),
       enabledBorder: inputBorder(WorkspaceColors.line),
-      focusedBorder: inputBorder(WorkspaceColors.primary, 1.6),
+      focusedBorder: inputBorder(WorkspaceColors.ink, 1.4),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
