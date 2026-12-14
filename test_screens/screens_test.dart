@@ -121,6 +121,7 @@ void main() {
     Size size = const Size(1440, 960),
     bool signedIn = true,
     bool guest = false,
+    String? tapText,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -165,6 +166,12 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: 20)));
       await tester.pump();
     }
+    if (tapText != null) {
+      await tester.tap(find.text(tapText).first);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('out/$name.png'),
@@ -177,6 +184,10 @@ void main() {
   testWidgets('history', (t) => shoot(t, 'history', '/history'));
   testWidgets('todos', (t) => shoot(t, 'todos', '/todos'));
   testWidgets('templates', (t) => shoot(t, 'templates', '/templates'));
+  testWidgets(
+    'template-layout-modal',
+    (t) => shoot(t, 'template-layout-modal', '/templates', tapText: '양식 보기'),
+  );
   testWidgets('detail', (t) => shoot(t, 'detail', '/detail/m1'));
   testWidgets('result', (t) => shoot(t, 'result', '/result/m2'));
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));

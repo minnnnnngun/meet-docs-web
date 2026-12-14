@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/app_modal.dart';
-import '../../meeting/model/meeting_minutes_layout.dart';
 import '../model/template_model.dart';
+import 'minutes_layout_preview.dart';
 import '../provider/template_provider.dart';
 import '../../../core/network/error_message.dart';
 import '../../../core/theme/workspace_theme.dart';
@@ -179,7 +179,8 @@ class _DefaultTemplateCard extends StatelessWidget {
       builder: (context) => AppModal(
         title: '기본 마크다운 양식',
         icon: Icons.article_outlined,
-        content: SelectableText(MeetingMinutesLayout(const []).toMarkdown()),
+        width: 560,
+        content: const MinutesLayoutPreview(),
         actions: [
           AppModalButton(
             label: '닫기',
@@ -488,7 +489,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           const SizedBox(height: 18),
           const AppModalLabel('회의록 양식 (고정)'),
           const SizedBox(height: 8),
-          const _FixedLayoutPreview(),
+          const MinutesLayoutPreview(),
           if (_formError case final error?) ...[
             const SizedBox(height: 12),
             Semantics(
@@ -517,22 +518,3 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
 }
 
 /// 고정 양식(기본 회의록 양식) 미리보기. 편집할 수 없다.
-class _FixedLayoutPreview extends StatelessWidget {
-  const _FixedLayoutPreview();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: WorkspaceColors.primarySoft,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        MeetingMinutesLayout(const []).toMarkdown().trim(),
-        style: const TextStyle(fontSize: 13, height: 1.5),
-      ),
-    );
-  }
-}

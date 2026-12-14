@@ -2,10 +2,10 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meet_docs_web/features/meeting/model/meeting_minutes_layout.dart';
 import 'package:meet_docs_web/features/template/data/template_repository.dart';
 import 'package:meet_docs_web/features/template/model/template_model.dart';
 import 'package:meet_docs_web/features/template/provider/template_provider.dart';
+import 'package:meet_docs_web/features/template/view/minutes_layout_preview.dart';
 import 'package:meet_docs_web/features/template/view/template_screen.dart';
 
 void main() {
@@ -37,10 +37,9 @@ void main() {
     await pumpForm(tester);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('섹션 추가'), findsNothing);
-    expect(
-      find.text(MeetingMinutesLayout(const []).toMarkdown().trim()),
-      findsOneWidget,
-    );
+    // 고정 양식은 수정할 수 없는 미리보기로 보인다.
+    expect(find.byType(MinutesLayoutPreview), findsOneWidget);
+    expect(find.text('회의 안건'), findsOneWidget);
   });
 
   testWidgets('참석자가 없으면 저장하지 않는다', (tester) async {
