@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/theme/workspace_theme.dart';
+
 // ---------------------------------------------------------------------------
 // MeetDocs 커스텀 모달 시스템
 //
@@ -14,12 +16,12 @@ import 'package:flutter/services.dart';
 //   - appModalField     : 모달 안 텍스트 필드 공통 데코레이션
 // ---------------------------------------------------------------------------
 
-const Color _brand = Color(0xFF378ADD);
-const Color _brandSoft = Color(0xFFE6F1FB);
+const Color _brand = WorkspaceColors.primary;
+const Color _brandSoft = WorkspaceColors.primarySoft;
 const Color _danger = Color(0xFFA32D2D);
 const Color _dangerSoft = Color(0xFFFBE9E9);
-const Color _ink = Color(0xFF1B1F24);
-const Color _line = Color(0xFFE6E8EC);
+const Color _ink = WorkspaceColors.ink;
+const Color _line = WorkspaceColors.line;
 
 /// 커스텀 모달 라우트. 배경을 흐리게 깔고 살짝 확대되며 나타난다.
 Future<T?> showAppModal<T>({
@@ -52,7 +54,9 @@ Future<T?> showAppModal<T>({
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 4 * t, sigmaY: 4 * t),
                     child: ColoredBox(
-                      color: const Color(0xFF10151C).withValues(alpha: 0.38 * t),
+                      color: const Color(
+                        0xFF10151C,
+                      ).withValues(alpha: 0.38 * t),
                     ),
                   ),
                 ),
@@ -126,12 +130,12 @@ class AppModal extends StatelessWidget {
               border: Border.all(color: _line),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x1F0B1220),
+                  color: Color(0x1F1E1B3A),
                   blurRadius: 40,
                   offset: Offset(0, 18),
                 ),
                 BoxShadow(
-                  color: Color(0x0F0B1220),
+                  color: Color(0x0F1E1B3A),
                   blurRadius: 6,
                   offset: Offset(0, 2),
                 ),
@@ -143,7 +147,12 @@ class AppModal extends StatelessWidget {
               children: [
                 // 헤더
                 Padding(
-                  padding: EdgeInsets.fromLTRB(24, 22, showCloseButton ? 12 : 24, 0),
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    22,
+                    showCloseButton ? 12 : 24,
+                    0,
+                  ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -164,7 +173,9 @@ class AppModal extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Padding(
-                              padding: EdgeInsets.only(top: icon != null ? 6 : 0),
+                              padding: EdgeInsets.only(
+                                top: icon != null ? 6 : 0,
+                              ),
                               child: Text(
                                 title,
                                 style: const TextStyle(
@@ -214,14 +225,12 @@ class AppModal extends StatelessWidget {
                 else
                   Padding(
                     padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        for (var i = 0; i < actions.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          actions[i],
-                        ],
-                      ],
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      spacing: 8,
+                      overflowSpacing: 8,
+                      children: actions,
                     ),
                   ),
               ],
@@ -233,47 +242,24 @@ class AppModal extends StatelessWidget {
   }
 }
 
-class _ModalCloseButton extends StatefulWidget {
+class _ModalCloseButton extends StatelessWidget {
   const _ModalCloseButton();
 
   @override
-  State<_ModalCloseButton> createState() => _ModalCloseButtonState();
-}
-
-class _ModalCloseButtonState extends State<_ModalCloseButton> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: () => Navigator.of(context).maybePop(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: _hovered ? const Color(0xFFF1F3F5) : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(
-            Icons.close_rounded,
-            size: 18,
-            color: _hovered ? _ink : Colors.grey[500],
-          ),
-        ),
-      ),
+    return IconButton(
+      tooltip: '닫기',
+      onPressed: () => Navigator.of(context).maybePop(),
+      icon: const Icon(Icons.close_rounded, size: 18),
+      color: WorkspaceColors.muted,
     );
   }
 }
 
 enum AppModalButtonVariant { primary, secondary, danger }
 
-/// 모달 액션 바 전용 버튼. 호버/로딩 상태를 직접 그린다.
-class AppModalButton extends StatefulWidget {
+/// 모달의 기본, 보조 및 삭제 작업 버튼.
+class AppModalButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final AppModalButtonVariant variant;
@@ -306,79 +292,40 @@ class AppModalButton extends StatefulWidget {
   }) : variant = AppModalButtonVariant.danger;
 
   @override
-  State<AppModalButton> createState() => _AppModalButtonState();
-}
-
-class _AppModalButtonState extends State<AppModalButton> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    final disabled = widget.onPressed == null || widget.loading;
-    final isSecondary = widget.variant == AppModalButtonVariant.secondary;
-    final base = switch (widget.variant) {
-      AppModalButtonVariant.primary => _brand,
-      AppModalButtonVariant.danger => _danger,
-      AppModalButtonVariant.secondary => Colors.white,
-    };
-
-    final Color background;
-    final Color foreground;
-    if (isSecondary) {
-      background = _hovered && !disabled ? const Color(0xFFF4F6F8) : Colors.white;
-      foreground = Colors.grey[700]!;
-    } else {
-      background = disabled
-          ? base.withValues(alpha: 0.45)
-          : (_hovered ? Color.alphaBlend(Colors.black12, base) : base);
-      foreground = Colors.white;
+    final onTap = loading ? null : onPressed;
+    final leading = loading
+        ? const SizedBox.square(
+            dimension: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : icon == null
+        ? null
+        : Icon(icon, size: 16);
+    final content = Text(label);
+    if (variant == AppModalButtonVariant.secondary) {
+      return leading == null
+          ? OutlinedButton(onPressed: onTap, child: content)
+          : OutlinedButton.icon(
+              onPressed: onTap,
+              icon: leading,
+              label: content,
+            );
     }
-
-    return MouseRegion(
-      cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: disabled ? null : widget.onPressed,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(10),
-            border: isSecondary ? Border.all(color: _line) : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.loading) ...[
-                SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation(foreground),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ] else if (widget.icon != null) ...[
-                Icon(widget.icon, size: 16, color: foreground),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                widget.label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: foreground,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final style = variant == AppModalButtonVariant.danger
+        ? FilledButton.styleFrom(
+            backgroundColor: _danger,
+            foregroundColor: Colors.white,
+          )
+        : null;
+    return leading == null
+        ? FilledButton(onPressed: onTap, style: style, child: content)
+        : FilledButton.icon(
+            onPressed: onTap,
+            style: style,
+            icon: leading,
+            label: content,
+          );
   }
 }
 
@@ -398,7 +345,7 @@ class AppModalLabel extends StatelessWidget {
           style: const TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF44505E),
+            color: WorkspaceColors.muted,
           ),
         ),
         if (optional) ...[
@@ -422,7 +369,7 @@ InputDecoration appModalField({String? hintText}) {
     hintStyle: TextStyle(fontSize: 14, color: Colors.grey[400]),
     isDense: true,
     filled: true,
-    fillColor: const Color(0xFFFAFBFC),
+    fillColor: WorkspaceColors.soft,
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
     border: border(_line, 1),
     enabledBorder: border(_line, 1),
@@ -445,7 +392,9 @@ Future<bool> showConfirmModal(
     builder: (ctx) => AppModal(
       title: title,
       subtitle: message,
-      icon: icon ?? (danger ? Icons.delete_outline_rounded : Icons.help_outline_rounded),
+      icon:
+          icon ??
+          (danger ? Icons.delete_outline_rounded : Icons.help_outline_rounded),
       iconColor: danger ? _danger : _brand,
       width: 430,
       actions: [

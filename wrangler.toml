@@ -1,8 +1,0 @@
-name = "meet-docs-web"
-
-[build]
-command = ""
-cwd = "."
-
-[build.upload]
-dir = "build/web"

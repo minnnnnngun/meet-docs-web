@@ -1,0 +1,184 @@
+// 디자인 확인용 화면 캡처. 일반 테스트(flutter test)에는 포함되지 않는다.
+// 실행: flutter test test_screens --update-goldens  → test_screens/out/*.png
+import 'dart:io';
+
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:meet_docs_web/features/auth/provider/auth_provider.dart';
+import 'package:meet_docs_web/core/router/auth_redirect.dart';
+import 'package:go_router/go_router.dart';
+import 'package:meet_docs_web/core/firebase/firebase_providers.dart';
+import 'package:meet_docs_web/core/router/app_router.dart';
+import 'package:meet_docs_web/core/theme/workspace_theme.dart';
+import 'package:meet_docs_web/core/utils/clock_provider.dart';
+import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
+
+Future<void> _font(String family, String path) async {
+  final loader = FontLoader(family)
+    ..addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
+  await loader.load();
+}
+
+final _now = DateTime(2026, 12, 14, 10);
+
+Future<FakeFirebaseFirestore> _seed() async {
+  final db = FakeFirebaseFirestore();
+  await db.doc('config/team').set({
+    'emails': ['member@example.com'],
+  });
+  await db.doc('templates/t1').set({
+    'name': '회의록 · 홍길동 외 2명',
+    'agendaItems': <String>[],
+    'participants': ['홍길동', '김철수', '이영희'],
+    'createdAt': _now,
+  });
+  Future<void> meeting(
+    String id,
+    String title,
+    MeetingStatus status,
+    Duration ago, {
+    Map<String, dynamic> extra = const {},
+  }) => db.doc('meetings/$id').set({
+    'title': title,
+    'status': status.name,
+    'sectionTitles': <String>[],
+    'audioFileName': '$title.m4a',
+    'createdAt': _now.subtract(ago),
+    'updatedAt': _now.subtract(ago),
+    ...extra,
+  });
+  await meeting(
+    'm1',
+    '12월 2주차 제품 회의',
+    MeetingStatus.completed,
+    const Duration(hours: 3),
+    extra: {
+      'participants': '홍길동, 김철수, 이영희',
+      'rawText': '화자1: 이번 주 배포 일정부터 볼게요.\n화자2: 결제 모듈 테스트가 남았습니다.',
+      'durationSec': 2460,
+    },
+  );
+  final items = [
+    AgendaItem(
+      agenda: '배포 일정',
+      order: 0,
+      content: '결제 모듈 테스트 완료 후 금요일 배포로 합의.',
+      discussions: ['QA 인력이 부족해 하루 지연 가능', '롤백 계획 문서화 필요'],
+      decision: '12월 19일(금) 오후 배포',
+      actionItems: ['롤백 절차 문서 작성', 'QA 일정 확정'],
+      actionChecked: [true],
+    ),
+    AgendaItem(
+      agenda: '신규 온보딩 화면',
+      order: 1,
+      content: '가입 단계를 3단계에서 2단계로 줄이는 시안 검토.',
+      decision: 'B안으로 진행',
+      actionItems: ['B안 프로토타입 공유'],
+    ),
+    AgendaItem(agenda: '팀 회고 방식', order: 2, decision: '격주 금요일로 변경'),
+  ];
+  for (final (i, it) in items.indexed) {
+    await db.doc('meetings/m1/agendaItems/a$i').set(it.toFirestore());
+  }
+  await meeting(
+    'm2',
+    '디자인 리뷰',
+    MeetingStatus.transcribing,
+    const Duration(minutes: 2),
+    extra: {
+      'progress': {'done': 2, 'total': 5},
+    },
+  );
+  await meeting(
+    'm3',
+    '마케팅 주간 회의',
+    MeetingStatus.failed,
+    const Duration(days: 1),
+    extra: {'error': 'AI 사용 한도를 넘었습니다. 잠시 후 다시 시도해 주세요'},
+  );
+  return db;
+}
+
+void main() {
+  setUpAll(() async {
+    final sdk = '${Platform.environment['HOME']}/development/flutter';
+    await _font('Pretendard', 'fonts/PretendardVariable.ttf');
+    await _font('NanumGothic', 'fonts/NanumGothic.ttf');
+    await _font(
+      'MaterialIcons',
+      '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    );
+  });
+
+  Future<void> shoot(
+    WidgetTester tester,
+    String name,
+    String location, {
+    Size size = const Size(1440, 960),
+    bool signedIn = true,
+    bool guest = false,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = await _seed();
+    final auth = MockFirebaseAuth(
+      signedIn: signedIn,
+      mockUser: MockUser(email: 'member@example.com', uid: 'u1'),
+    );
+    late GoRouter router;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          firestoreProvider.overrideWithValue(db),
+          firebaseAuthProvider.overrideWithValue(auth),
+          clockProvider.overrideWith((ref) => Stream.value(_now)),
+          if (guest) ...[
+            authStatusProvider.overrideWith(
+              (ref) => Stream.value(AuthStatus.guest),
+            ),
+            guestRemainingProvider.overrideWith((ref) => Stream.value(2)),
+          ],
+        ],
+        child: Consumer(
+          builder: (context, ref, _) {
+            router = ref.watch(routerProvider);
+            return MaterialApp.router(
+              debugShowCheckedModeBanner: false,
+              theme: workspaceTheme(),
+              routerConfig: router,
+            );
+          },
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    router.go(location);
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('out/$name.png'),
+    );
+  }
+
+  testWidgets('home', (t) => shoot(t, 'home', '/'));
+  testWidgets('home-guest', (t) => shoot(t, 'home-guest', '/', guest: true));
+  testWidgets('home-mobile', (t) => shoot(t, 'home-mobile', '/', size: const Size(390, 844)));
+  testWidgets('history', (t) => shoot(t, 'history', '/history'));
+  testWidgets('todos', (t) => shoot(t, 'todos', '/todos'));
+  testWidgets('templates', (t) => shoot(t, 'templates', '/templates'));
+  testWidgets('detail', (t) => shoot(t, 'detail', '/detail/m1'));
+  testWidgets('result', (t) => shoot(t, 'result', '/result/m2'));
+  testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
+  testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
+}

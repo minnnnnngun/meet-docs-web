@@ -1,331 +1,253 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../shared/widgets/sidebar.dart';
-import '../provider/meeting_provider.dart';
-import '../provider/processing_provider.dart';
-import '../model/meeting_model.dart';
 import '../../../core/network/error_message.dart';
+import '../../../core/theme/workspace_theme.dart';
+import '../../../core/utils/clock_provider.dart';
+import '../../../shared/widgets/sidebar.dart';
+import '../../processing/processing_provider.dart';
+import '../export/minutes_download.dart';
+import '../model/meeting_model.dart';
+import '../provider/meeting_provider.dart';
+import 'fixed_meeting_minutes.dart';
 
-class ResultScreen extends ConsumerStatefulWidget {
-  final int meetingId;
+/// 변환 진행 상황과 결과. 상태는 Firestore 회의 문서를 그대로 따른다.
+class ResultScreen extends ConsumerWidget {
+  final String meetingId;
   const ResultScreen({super.key, required this.meetingId});
 
   @override
-  ConsumerState<ResultScreen> createState() => _ResultScreenState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meetingAsync = ref.watch(meetingDetailProvider(meetingId));
+    final runningHere = ref.watch(processingProvider).contains(meetingId);
+    final now = nowFrom(ref);
 
-class _ResultScreenState extends ConsumerState<ResultScreen> {
-  @override
-  void initState() {
-    super.initState();
-    // 파이프라인은 화면 밖 provider에서 실행되므로, 다른 페이지로 이동해도
-    // STT→AI정리→저장까지 끝까지 진행된다. 중복 호출은 provider가 방어한다.
-    Future.microtask(
-      () => ref.read(meetingProcessProvider(widget.meetingId).notifier).start(),
+    return WorkspaceScaffold(
+      title: '회의록 변환',
+      body: SingleChildScrollView(
+        child: WorkspacePage(
+          maxWidth: 880,
+          child: meetingAsync.when(
+            data: (meeting) {
+              final hasRawText = meeting.rawText?.trim().isNotEmpty == true;
+              void retryAnalyze() => ref
+                  .read(processingProvider.notifier)
+                  .reanalyze(
+                    meeting.id,
+                    meeting.rawText!,
+                    meeting.sectionTitles,
+                    participants: meeting.participantList,
+                  );
+              if (!runningHere && meeting.isStalled(now)) {
+                return _ErrorCard(
+                  title: '처리가 중단되었습니다',
+                  message: hasRawText
+                      ? '처리가 중단되었습니다. 받아쓴 원문으로 다시 정리할 수 있습니다.'
+                      : '처리가 중단되었습니다. 음성 파일을 다시 올려 주세요.',
+                  retryAnalyze: hasRawText ? retryAnalyze : null,
+                );
+              }
+              return switch (meeting.status) {
+                MeetingStatus.transcribing ||
+                MeetingStatus.analyzing => _Processing(meeting: meeting),
+                MeetingStatus.failed => _ErrorCard(
+                  title: '처리 중 오류가 발생했어요',
+                  message: meeting.error ?? '처리 중 오류가 발생했습니다.',
+                  retryAnalyze: hasRawText ? retryAnalyze : null,
+                ),
+                MeetingStatus.completed => _Result(meeting: meeting),
+              };
+            },
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Text('오류: ${friendlyError(e)}'),
+          ),
+        ),
+      ),
     );
   }
+}
+
+class _Processing extends StatelessWidget {
+  const _Processing({required this.meeting});
+
+  final Meeting meeting;
 
   @override
   Widget build(BuildContext context) {
-    final process = ref.watch(meetingProcessProvider(widget.meetingId));
-    final step = process.step;
+    final progress = meeting.progress;
+    final transcribeLabel = progress == null || progress.total <= 1
+        ? '음성 변환 중'
+        : '음성 변환 중 (${progress.done}/${progress.total})';
+    final step = meeting.status == MeetingStatus.transcribing ? 0 : 1;
+    final steps = [transcribeLabel, 'AI 정리 중'];
+    final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: Row(
-        children: [
-          const Sidebar(),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: step == 4
-                ? _buildResult()
-                : step == -1
-                ? _buildError(process.error ?? '')
-                : _buildProcessing(step),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 처리 중 화면
-  Widget _buildProcessing(int step) {
-    final steps = [
-      ('음성 파일 업로드', 0),
-      ('음성 텍스트 변환', 1),
-      ('AI 정리', 2),
-      ('저장소에 저장', 3),
-    ];
-
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const SizedBox(
-            width: 48,
-            height: 48,
-            child: CircularProgressIndicator(color: Color(0xFF378ADD)),
-          ),
-          const SizedBox(height: 32),
-          const Text(
-            '처리 중...',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 32),
-          Container(
-            width: 360,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey[200]!),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('회의록을 만들고 있어요', style: textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        const Text(
+          '처리가 끝날 때까지 이 탭을 닫지 마세요. 다른 메뉴로 이동하는 것은 괜찮습니다.',
+          style: TextStyle(color: WorkspaceColors.muted),
+        ),
+        const SizedBox(height: 24),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: steps.map((s) {
-                final label = s.$1;
-                final stepNum = s.$2;
-                final isDone = step > stepNum;
-                final isCurrent =
-                    step == stepNum + 1 || (step == 1 && stepNum == 0);
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      isDone
-                          ? const Icon(
-                              Icons.check_circle,
-                              color: Color(0xFF0F6E56),
-                              size: 20,
-                            )
-                          : isCurrent
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              Icons.circle_outlined,
-                              color: Colors.grey[300],
-                              size: 20,
+              children: [
+                for (final (index, label) in steps.indexed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        if (step > index)
+                          const Icon(
+                            Icons.check_circle,
+                            size: 20,
+                            color: WorkspaceColors.primaryDeep,
+                          )
+                        else if (step == index)
+                          const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              semanticsLabel: '진행 중',
                             ),
-                      const SizedBox(width: 12),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: isDone || isCurrent
-                              ? Colors.black87
-                              : Colors.grey[400],
+                          )
+                        else
+                          const Icon(
+                            Icons.radio_button_unchecked,
+                            size: 20,
+                            color: WorkspaceColors.muted,
+                          ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontWeight: step == index
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: step < index
+                                  ? WorkspaceColors.muted
+                                  : WorkspaceColors.ink,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 에러 화면
-  Widget _buildError(String errorMessage) {
-    final isShortRecording =
-        errorMessage.contains('400') || errorMessage.contains('부족');
-
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            isShortRecording ? Icons.mic_off_outlined : Icons.error_outline,
-            size: 56,
-            color: isShortRecording ? Colors.grey[400] : Colors.red[400],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            isShortRecording ? '정리할 내용이 부족해요' : '처리 중 오류가 발생했어요',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
-            child: Text(
-              isShortRecording
-                  ? '녹음이 너무 짧거나 음성이 충분하지 않았어요.\n조금 더 길게 녹음하면 자동으로 정리해드릴게요.'
-                  : errorMessage,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.grey[500]),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              OutlinedButton(
-                onPressed: () => context.go('/'),
-                child: const Text('홈으로'),
-              ),
-              const SizedBox(width: 12),
-              if (!isShortRecording) ...[
-                OutlinedButton(
-                  onPressed: () => ref
-                      .read(meetingProcessProvider(widget.meetingId).notifier)
-                      .start(),
-                  child: const Text('다시 시도'),
-                ),
-                const SizedBox(width: 12),
               ],
-              ElevatedButton(
-                onPressed: () => context.go('/agenda'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF378ADD),
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('다시 녹음'),
-              ),
-            ],
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+}
 
-  // 완료 결과 화면
-  Widget _buildResult() {
-    final meetingAsync = ref.watch(meetingDetailProvider(widget.meetingId));
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({
+    required this.title,
+    required this.message,
+    this.retryAnalyze,
+  });
 
-    return meetingAsync.when(
-      data: (meeting) => SingleChildScrollView(
-        padding: const EdgeInsets.all(40),
+  final String title;
+  final String message;
+  final VoidCallback? retryAnalyze;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.check_circle,
-                  color: Color(0xFF0F6E56),
-                  size: 28,
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  '회의록 생성 완료',
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
+            Icon(Icons.error_outline, size: 36, color: theme.colorScheme.error),
+            const SizedBox(height: 12),
+            Text(title, style: theme.textTheme.headlineSmall),
             const SizedBox(height: 8),
-            Text(
-              '${meeting.title} · ${meeting.formattedDate}',
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-            ),
-            const SizedBox(height: 32),
-            const Text(
-              '안건별 정리',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 16),
-            ...meeting.agendaItems.map((item) => _AgendaCard(item: item)),
-            const SizedBox(height: 32),
-            Row(
+            Text(message, style: const TextStyle(color: WorkspaceColors.muted)),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
               children: [
-                OutlinedButton(
+                if (retryAnalyze != null)
+                  OutlinedButton(
+                    onPressed: retryAnalyze,
+                    child: const Text('원문으로 다시 정리'),
+                  ),
+                FilledButton(
                   onPressed: () => context.go('/'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 14,
-                    ),
-                  ),
-                  child: const Text('홈으로'),
-                ),
-                const SizedBox(width: 12),
-                ElevatedButton(
-                  onPressed: () => context.go('/detail/${widget.meetingId}'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF378ADD),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 14,
-                    ),
-                  ),
-                  child: const Text('상세 보기'),
+                  child: const Text('다른 파일 선택'),
                 ),
               ],
             ),
           ],
         ),
       ),
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('오류: ${friendlyError(e)}')),
     );
   }
 }
 
-class _AgendaCard extends StatelessWidget {
-  final AgendaItem item;
-  const _AgendaCard({required this.item});
+class _Result extends StatelessWidget {
+  const _Result({required this.meeting});
+
+  final Meeting meeting;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 600,
-      padding: const EdgeInsets.all(20),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${item.order}. ${item.agenda}',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-          ),
-          if (item.content != null && item.content!.isNotEmpty)
-            _section('내용', text: item.content),
-          if (item.discussions.isNotEmpty)
-            _section('주요 의견', list: item.discussions),
-          if (item.speakerPoints.isNotEmpty)
-            _section('발언자별 정리', list: item.speakerPoints),
-          if (item.decision != null && item.decision!.isNotEmpty)
-            _section('결정', text: item.decision),
-          if (item.completedItems.isNotEmpty)
-            _section('한 일', list: item.completedItems),
-          if (item.actionItems.isNotEmpty)
-            _section('할 일', list: item.actionItems),
-        ],
-      ),
-    );
-  }
-
-  // 라벨 + 단락 또는 불릿 리스트
-  Widget _section(String label, {String? text, List<String>? list}) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[500])),
-          const SizedBox(height: 4),
-          if (text != null)
-            Text(text, style: const TextStyle(fontSize: 14, height: 1.5))
-          else
-            ...list!.map(
-              (a) => Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text('• $a', style: const TextStyle(fontSize: 14)),
-              ),
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.check_circle,
+              color: WorkspaceColors.primaryDeep,
+              size: 26,
             ),
-        ],
-      ),
+            const SizedBox(width: 10),
+            Expanded(child: Text('회의록 생성 완료', style: textTheme.headlineMedium)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '${meeting.title} · ${meeting.formattedDate}',
+          style: const TextStyle(color: WorkspaceColors.muted),
+        ),
+        const SizedBox(height: 20),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () => context.go('/detail/${meeting.id}'),
+              icon: const Icon(Icons.article_outlined),
+              label: const Text('회의록 보기'),
+            ),
+            MinutesDownloadButtons(meeting: meeting),
+            TextButton(
+              onPressed: () => context.go('/'),
+              child: const Text('홈으로'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        FixedMeetingMinutes(
+          items: meeting.agendaItems,
+          sectionTitles: meeting.sectionTitles,
+        ),
+      ],
     );
   }
 }

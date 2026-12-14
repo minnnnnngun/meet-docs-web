@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/error_message.dart';
+import '../../shared/widgets/app_modal.dart';
 import '../../shared/widgets/rename_dialog.dart';
 import 'provider/meeting_provider.dart';
 
-// 회의 이름 변경: 다이얼로그 → 목록/상세에 즉시 반영(낙관적 업데이트) → 서버 저장.
-// 실패하면 서버 상태로 되돌리고 에러를 안내한다.
+// 화면 갱신은 Firestore 실시간 구독이 맡는다(쓰기 즉시 로컬에 반영).
+
+void _snack(BuildContext context, String text) {
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+}
+
 Future<void> renameMeeting(
   BuildContext context,
   WidgetRef ref,
-  int meetingId,
+  String meetingId,
   String currentTitle,
 ) async {
   final newTitle = await showRenameDialog(
@@ -18,57 +25,72 @@ Future<void> renameMeeting(
     initialValue: currentTitle,
   );
   if (newTitle == null || newTitle == currentTitle) return;
-
-  ref.read(meetingsProvider.notifier).optimisticRenameTitle(meetingId, newTitle);
-  // 상세 provider는 이미 열려있을 때만 갱신 — 없으면 굳이 새로 fetch하지 않는다
-  if (ref.exists(meetingDetailProvider(meetingId))) {
-    ref
-        .read(meetingDetailProvider(meetingId).notifier)
-        .optimisticRenameTitle(newTitle);
-  }
-
   try {
-    await ref.read(updateMeetingTitleProvider)(meetingId, newTitle);
+    await ref.read(meetingRepositoryProvider).rename(meetingId, newTitle);
   } catch (e) {
-    ref.invalidate(meetingsProvider);
-    ref.invalidate(meetingDetailProvider(meetingId));
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('이름 변경 실패: ${friendlyError(e)}')));
-    }
+    if (context.mounted) _snack(context, '이름 변경 실패: ${friendlyError(e)}');
   }
 }
 
-// 할 일 삭제(필요없거나 다 한 항목 정리): 즉시 반영(낙관적 업데이트) → 서버 저장.
-// 실패하면 되돌리고 에러를 안내한다. 목록 화면(할 일 모아보기)도 다음 방문 시
-// 최신 상태로 보이도록 무효화한다. 성공 여부를 반환 — 호출한 화면이 자체적으로
-// 낙관적 표시(예: 목록에서 즉시 숨기기)를 하고 있다면 실패 시 되돌리는 데 쓴다.
+/// 확인 후 삭제. 삭제했으면 true.
+Future<bool> confirmDeleteMeeting(
+  BuildContext context,
+  WidgetRef ref,
+  String meetingId,
+  String title,
+) async {
+  final ok = await showConfirmModal(
+    context,
+    title: '회의 삭제',
+    message: '"$title" 회의를 삭제할까요?\n안건과 할 일이 모두 삭제되며 되돌릴 수 없어요.',
+    confirmLabel: '삭제',
+    danger: true,
+  );
+  if (!ok) return false;
+  try {
+    await ref.read(meetingRepositoryProvider).delete(meetingId);
+    if (context.mounted) _snack(context, '회의를 삭제했어요');
+    return true;
+  } catch (e) {
+    if (context.mounted) _snack(context, '삭제 실패: ${friendlyError(e)}');
+    return false;
+  }
+}
+
+Future<void> setActionChecked(
+  BuildContext context,
+  WidgetRef ref,
+  String meetingId,
+  String itemId,
+  int index,
+  String text,
+  bool checked,
+) async {
+  try {
+    await ref
+        .read(meetingRepositoryProvider)
+        .setActionChecked(meetingId, itemId, index, checked, text);
+  } catch (e) {
+    if (context.mounted) _snack(context, '저장 실패: ${friendlyError(e)}');
+  }
+}
+
+/// 할 일 삭제. 성공하면 true.
 Future<bool> deleteActionItem(
   BuildContext context,
   WidgetRef ref,
-  int meetingId,
-  int itemId,
+  String meetingId,
+  String itemId,
   int index,
+  String text,
 ) async {
-  // 상세 provider는 이미 열려있을 때만 갱신 — 없으면 굳이 새로 fetch하지 않는다
-  if (ref.exists(meetingDetailProvider(meetingId))) {
-    ref
-        .read(meetingDetailProvider(meetingId).notifier)
-        .optimisticRemoveActionItem(itemId, index);
-  }
-
   try {
-    await ref.read(deleteActionItemProvider)(itemId, index);
-    ref.invalidate(todosProvider);
+    await ref
+        .read(meetingRepositoryProvider)
+        .deleteActionItem(meetingId, itemId, index, text);
     return true;
   } catch (e) {
-    ref.invalidate(meetingDetailProvider(meetingId));
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('삭제 실패: ${friendlyError(e)}')));
-    }
+    if (context.mounted) _snack(context, '삭제 실패: ${friendlyError(e)}');
     return false;
   }
 }

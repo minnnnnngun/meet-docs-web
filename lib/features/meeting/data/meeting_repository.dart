@@ -1,0 +1,205 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../../../core/firebase/combine_latest.dart';
+import '../../../core/firebase/data_scope.dart';
+import '../../processing/ai/errors.dart';
+import '../model/meeting_model.dart';
+
+/// 회의록(meetings)과 안건(meetings/{id}/agendaItems) 읽기·쓰기.
+/// 모든 쓰기는 updatedAt을 갱신한다 — 처리 중단 감지(Meeting.isStalled)에 쓰인다.
+class MeetingRepository {
+  MeetingRepository(
+    this._db,
+    this._currentEmail, {
+    this.scope = const DataScope.team(),
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+
+  final FirebaseFirestore _db;
+  final String? Function() _currentEmail;
+  final DataScope scope;
+  final DateTime Function() _now;
+
+  CollectionReference<Map<String, dynamic>> get _meetings =>
+      scope.collection(_db, 'meetings');
+  CollectionReference<Map<String, dynamic>> _items(String id) =>
+      _meetings.doc(id).collection('agendaItems');
+
+  static Map<String, dynamic> get _touch => {
+    'updatedAt': FieldValue.serverTimestamp(),
+  };
+
+  Stream<List<Meeting>> watchAll() => _meetings
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.map(Meeting.fromFirestore).toList());
+
+  Stream<Meeting> watch(String id) => combineLatest2(
+    _meetings.doc(id).snapshots(),
+    _items(id).orderBy('order').snapshots(),
+    (doc, items) => Meeting.fromFirestore(
+      doc,
+      agendaItems: items.docs.map(AgendaItem.fromFirestore).toList(),
+    ),
+  );
+
+  Future<String> create({
+    required String title,
+    required String audioFileName,
+    String? templateId,
+    required List<String> sectionTitles,
+    List<String> participants = const [],
+  }) async {
+    final names = participants.map((p) => p.trim()).where((p) => p.isNotEmpty);
+    final ref = _meetings.doc();
+    final data = {
+      'title': title,
+      if (names.isNotEmpty) 'participants': names.join(', '),
+      'audioFileName': audioFileName,
+      'templateId': templateId,
+      'sectionTitles': sectionTitles,
+      'status': MeetingStatus.transcribing.name,
+      'createdAt': FieldValue.serverTimestamp(),
+      'createdBy': _currentEmail(),
+      ..._touch,
+    };
+    if (!scope.isGuest) {
+      await ref.set(data);
+      return ref.id;
+    }
+    // 게스트: 오늘 사용량 +1과 회의 생성을 한 번에(보안 규칙이 둘을 함께 검사한다).
+    final usage = scope.usageDoc(_db, _now());
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(usage);
+      final used = (snap.data()?['count'] as num?)?.toInt() ?? 0;
+      if (used >= guestDailyLimit) {
+        throw const UserFacingException(
+          '체험 계정은 하루 $guestDailyLimit건까지 만들 수 있습니다. 내일 다시 이용해 주세요.',
+        );
+      }
+      tx.set(usage, {'count': used + 1});
+      tx.set(ref, data);
+    });
+    return ref.id;
+  }
+
+  /// 게스트의 오늘 사용 건수(팀원은 항상 0).
+  Stream<int> watchTodayUsage() => scope.isGuest
+      ? scope
+            .usageDoc(_db, _now())
+            .snapshots()
+            .map((s) => (s.data()?['count'] as num?)?.toInt() ?? 0)
+      : Stream.value(0);
+
+  Future<void> updateProgress(
+    String id, {
+    required int done,
+    required int total,
+  }) => _meetings.doc(id).update({
+    'status': MeetingStatus.transcribing.name,
+    'progress': {'done': done, 'total': total},
+    ..._touch,
+  });
+
+  Future<void> saveTranscript(String id, String rawText, {int? durationSec}) =>
+      _meetings.doc(id).update({
+        'rawText': rawText,
+        'durationSec': ?durationSec,
+        'status': MeetingStatus.analyzing.name,
+        ..._touch,
+      });
+
+  Future<void> setAnalyzing(String id) => _meetings.doc(id).update({
+    'status': MeetingStatus.analyzing.name,
+    'error': FieldValue.delete(),
+    ..._touch,
+  });
+
+  /// 기존 안건을 모두 지우고 새 안건으로 바꾼 뒤 완료 처리(한 번의 batch).
+  Future<void> saveAgenda(String id, List<AgendaItem> items) async {
+    final old = await _items(id).get();
+    final batch = _db.batch();
+    for (final d in old.docs) {
+      batch.delete(d.reference);
+    }
+    for (final item in items) {
+      batch.set(_items(id).doc(), item.toFirestore());
+    }
+    batch.update(_meetings.doc(id), {
+      'status': MeetingStatus.completed.name,
+      'error': FieldValue.delete(),
+      ..._touch,
+    });
+    await batch.commit();
+  }
+
+  Future<void> markFailed(String id, String message) =>
+      _meetings.doc(id).update({
+        'status': MeetingStatus.failed.name,
+        'error': message,
+        ..._touch,
+      });
+
+  Future<void> updateRawText(String id, String rawText) =>
+      _meetings.doc(id).update({'rawText': rawText, ..._touch});
+
+  Future<void> rename(String id, String title) =>
+      _meetings.doc(id).update({'title': title, ..._touch});
+
+  /// Firestore는 하위 컬렉션을 같이 지우지 않으므로 안건까지 직접 지운다
+  /// (남으면 할 일 모아보기에 삭제한 회의의 할 일이 보인다).
+  Future<void> delete(String id) async {
+    final items = await _items(id).get();
+    final batch = _db.batch();
+    for (final d in items.docs) {
+      batch.delete(d.reference);
+    }
+    batch.delete(_meetings.doc(id));
+    await batch.commit();
+  }
+
+  /// [index]는 화면이 본 위치, [text]는 그 할 일의 글자. 그사이 다른 삭제로
+  /// 위치가 밀렸으면 글자로 다시 찾고, 없으면 아무것도 바꾸지 않는다.
+  Future<void> setActionChecked(
+    String meetingId,
+    String itemId,
+    int index,
+    bool checked,
+    String text,
+  ) => _updateActions(meetingId, itemId, index, text, (items, checks, i) {
+    checks[i] = checked;
+  });
+
+  Future<void> deleteActionItem(
+    String meetingId,
+    String itemId,
+    int index,
+    String text,
+  ) => _updateActions(meetingId, itemId, index, text, (items, checks, i) {
+    items.removeAt(i);
+    checks.removeAt(i);
+  });
+
+  /// actionChecked는 actionItems보다 짧을 수 있어 먼저 길이를 맞춘 뒤 고친다.
+  Future<void> _updateActions(
+    String meetingId,
+    String itemId,
+    int index,
+    String text,
+    void Function(List<String> items, List<bool> checks, int index) change,
+  ) => _db.runTransaction((tx) async {
+    final ref = _items(meetingId).doc(itemId);
+    final item = AgendaItem.fromFirestore(await tx.get(ref));
+    final items = [...item.actionItems];
+    final checks = [
+      for (var i = 0; i < items.length; i++) item.isActionChecked(i),
+    ];
+    final i = index < items.length && items[index] == text
+        ? index
+        : items.indexOf(text);
+    if (i < 0) return;
+    change(items, checks, i);
+    tx.update(ref, {'actionItems': items, 'actionChecked': checks});
+    tx.update(_meetings.doc(meetingId), _touch);
+  });
+}

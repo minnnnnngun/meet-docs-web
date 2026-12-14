@@ -36,12 +36,16 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^2.4.0
   riverpod_annotation: ^2.3.0
-  dio: ^5.4.0
   go_router: ^13.0.0
-  record: ^5.1.2
-  http_parser: ^4.0.2
-  url_launcher: ^6.2.5
   flutter_markdown: ^0.7.4
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  firebase_ai: ^5.2.0
+  firebase_app_check: ^0.5.2
+  web: ^1.1.2
+  pdf: ^3.13.1
+  archive: ^4.7.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -54,6 +58,8 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   build_runner: ^2.4.0
   riverpod_generator: ^2.3.0
+  fake_cloud_firestore: ^4.5.0
+  firebase_auth_mocks: ^0.16.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -65,10 +71,16 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/meet-docs-icon.png
+    - fonts/Pretendard-OFL.txt
 
   # 한글 폰트 번들 — CanvasKit는 시스템 폰트 폴백이 불완전해
   # 일부 한글 글자가 □로 깨짐. 폰트를 직접 포함해 모든 한글 정상 렌더.
   fonts:
+    - family: Pretendard
+      fonts:
+        - asset: fonts/PretendardVariable.ttf
     - family: NanumGothic
       fonts:
         - asset: fonts/NanumGothic.ttf

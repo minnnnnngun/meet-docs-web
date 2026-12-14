@@ -1,2 +1,39 @@
 # meet-docs-web
-회의 녹음을 ai가 회의록으로 자동 변환시켜주는 서비스 웹
+
+음성 파일을 올리면 AI(Gemini)가 선택한 회의록 양식에 맞춰 안건과 결론을 정리합니다. 기본 양식은 회의 안건, 안건 1~3과 각 결론, 기타 순서로 구성됩니다. 회의 템플릿 화면에서 섹션 제목이 다른 맞춤 양식을 추가할 수 있습니다.
+
+## 구조
+
+- Flutter Web + Riverpod + GoRouter
+- Firebase(무료 Spark 요금제): Authentication(Google), Firestore, Hosting, AI Logic(Gemini Developer API), App Check
+- 서버가 없습니다. 음성 받아쓰기와 정리는 **브라우저**에서 Firebase AI Logic으로 Gemini를 불러 처리합니다.
+  - 18MB 이하 음성은 그대로, 더 큰 음성은 16kHz 모노 WAV 5분 조각으로 잘라 차례로 받아씁니다.
+  - 처리 중에는 탭을 열어 두어야 합니다(닫으려 하면 경고가 뜹니다). 10분 넘게 갱신이 없는 회의는 "중단됨"으로 표시됩니다.
+  - 음성 파일은 저장하지 않습니다. 원문과 회의록만 Firestore에 남습니다.
+- 팀원만 사용: Firestore `config/team` 문서의 `emails` 배열(소문자)에 있는 Google 계정만 데이터에 접근할 수 있습니다(`firestore.rules`).
+
+## 처음 설정 (Firebase 콘솔, 프로젝트 `meetdocs-team-1212`)
+
+1. **Firestore Database → 데이터베이스 만들기**: Standard, 위치 `asia-northeast3`(서울), 프로덕션 모드
+2. **Authentication → 로그인 방법 → Google** 사용 설정
+3. **AI Logic → 시작하기 → Gemini Developer API**
+4. **팀원 등록**: Firestore → 데이터 → 컬렉션 `config` → 문서 ID `team` → 필드 `emails`(배열)에 팀원 이메일을 소문자로 추가
+5. **App Check**(권장): App Check → 앱 → 웹 앱에 reCAPTCHA v3 등록 → 사이트 키를 빌드 시 `RECAPTCHA_SITE_KEY`로 넘김. 동작을 확인한 뒤 AI Logic에 대해 "적용(Enforce)"을 켭니다.
+
+## 개발
+
+```bash
+flutter pub get
+flutter test                                   # 앱 테스트
+(cd rules-test && npm i && npm test)           # 보안 규칙 테스트 (Firestore 에뮬레이터)
+flutter run -d chrome                          # 실제 Firebase 프로젝트에 연결
+```
+
+## 배포
+
+```bash
+flutter build web --release   # App Check 사이트 키는 lib/main.dart 기본값
+firebase deploy --only firestore,hosting
+```
+
+Gemini 모델은 `--dart-define=GEMINI_MODEL=...`로 바꿀 수 있습니다(기본 `gemini-3.8-flash`).

@@ -1,27 +1,29 @@
 import 'package:flutter/material.dart';
 import 'app_modal.dart';
 
-// 음성을 회의록으로 변환하기 직전에 회의록 제목과 음성 이름을 함께 정하는 모달.
-class UploadTitles {
-  final String meetingTitle;
-  final String audioName;
-  const UploadTitles(this.meetingTitle, this.audioName);
-}
-
-Future<UploadTitles?> showUploadTitleDialog(
+// 음성을 회의록으로 변환하기 직전에 회의록 제목을 정하는 모달. 제목을 돌려준다.
+Future<String?> showUploadTitleDialog(
   BuildContext context, {
   required String initialValue,
+  required String templateName,
 }) {
-  return showAppModal<UploadTitles>(
+  return showAppModal<String>(
     context: context,
-    builder: (_) => _UploadTitleModal(initialValue: initialValue),
+    builder: (_) => _UploadTitleModal(
+      initialValue: initialValue,
+      templateName: templateName,
+    ),
   );
 }
 
 class _UploadTitleModal extends StatefulWidget {
   final String initialValue;
+  final String templateName;
 
-  const _UploadTitleModal({required this.initialValue});
+  const _UploadTitleModal({
+    required this.initialValue,
+    required this.templateName,
+  });
 
   @override
   State<_UploadTitleModal> createState() => _UploadTitleModalState();
@@ -31,14 +33,10 @@ class _UploadTitleModalState extends State<_UploadTitleModal> {
   late final TextEditingController _titleController = TextEditingController(
     text: widget.initialValue,
   );
-  late final TextEditingController _audioController = TextEditingController(
-    text: widget.initialValue,
-  );
 
   @override
   void dispose() {
     _titleController.dispose();
-    _audioController.dispose();
     super.dispose();
   }
 
@@ -48,11 +46,7 @@ class _UploadTitleModalState extends State<_UploadTitleModal> {
       Navigator.pop(context);
       return;
     }
-    final audioName = _audioController.text.trim();
-    Navigator.pop(
-      context,
-      UploadTitles(title, audioName.isEmpty ? title : audioName),
-    );
+    Navigator.pop(context, title);
   }
 
   @override
@@ -61,7 +55,7 @@ class _UploadTitleModalState extends State<_UploadTitleModal> {
       onSubmit: _submit,
       child: AppModal(
         title: '제목 정하기',
-        subtitle: '변환을 시작하기 전에 회의록과 음성에 붙일 이름을 정해주세요.',
+        subtitle: '선택한 양식 · ${widget.templateName}',
         icon: Icons.edit_note_rounded,
         width: 460,
         content: Column(
@@ -76,13 +70,10 @@ class _UploadTitleModalState extends State<_UploadTitleModal> {
               style: const TextStyle(fontSize: 14),
               decoration: appModalField(hintText: '예) 주간 스프린트 회의'),
             ),
-            const SizedBox(height: 18),
-            const AppModalLabel('음성 이름'),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _audioController,
-              style: const TextStyle(fontSize: 14),
-              decoration: appModalField(hintText: '비워두면 회의록 제목과 같아져요'),
+            const SizedBox(height: 12),
+            const Text(
+              '처리가 끝날 때까지 이 탭을 닫지 마세요. 음성 파일은 저장되지 않습니다.',
+              style: TextStyle(fontSize: 12, height: 1.5),
             ),
           ],
         ),
@@ -92,7 +83,7 @@ class _UploadTitleModalState extends State<_UploadTitleModal> {
             onPressed: () => Navigator.pop(context),
           ),
           AppModalButton(
-            label: '시작',
+            label: '변환 시작',
             icon: Icons.play_arrow_rounded,
             onPressed: _submit,
           ),

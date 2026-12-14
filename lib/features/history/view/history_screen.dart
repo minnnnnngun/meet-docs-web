@@ -4,50 +4,10 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/status_badge.dart';
-import '../../../shared/widgets/app_modal.dart';
-import '../../../core/network/error_message.dart';
+import '../../../core/theme/workspace_theme.dart';
 import '../../meeting/meeting_actions.dart';
+import '../../meeting/model/meeting_model.dart';
 import '../../meeting/provider/meeting_provider.dart';
-
-// 회의 삭제: 확인 → 삭제 → 목록 갱신
-Future<void> _confirmDeleteMeeting(
-  BuildContext context,
-  WidgetRef ref,
-  int meetingId,
-  String title,
-) async {
-  final ok = await showConfirmModal(
-    context,
-    title: '회의 삭제',
-    message: '"$title" 회의를 삭제할까요?\n안건·음성·문서가 모두 삭제되며 되돌릴 수 없어요.',
-    confirmLabel: '삭제',
-    danger: true,
-  );
-  if (!ok) return;
-
-  // 목록에서 먼저 지운다(낙관적 업데이트). invalidate로 재조회해서 지우면
-  // 재조회가 끝날 때까지(백엔드 콜드스타트 땐 수십 초) 지운 행이 그대로 남아 보인다.
-  ref.read(meetingsProvider.notifier).optimisticRemove(meetingId);
-
-  try {
-    await ref.read(deleteMeetingProvider)(meetingId);
-    // 딸린 음성·할 일도 바뀌지만 지금 화면에 없으니 재조회로 충분
-    ref.invalidate(audioFilesProvider);
-    ref.invalidate(todosProvider);
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('회의를 삭제했어요')));
-    }
-  } catch (e) {
-    ref.invalidate(meetingsProvider); // 낙관적 삭제 되돌리기
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('삭제 실패: ${friendlyError(e)}')));
-    }
-  }
-}
 
 class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({super.key});
@@ -55,196 +15,176 @@ class HistoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final meetingsAsync = ref.watch(meetingsProvider);
+    final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: Row(
-        children: [
-          const Sidebar(),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '회의록 히스토리',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '지금까지의 모든 회의',
-                    style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                  ),
-                  const SizedBox(height: 32),
-                  meetingsAsync.when(
-                    data: (meetings) => meetings.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.all(40),
-                            child: Center(
-                              child: Text(
-                                '회의록이 없습니다',
-                                style: TextStyle(color: Colors.grey[500]),
-                              ),
-                            ),
-                          )
-                        : Container(
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.grey[200]!),
-                            ),
-                            child: Column(
-                              children: [
-                                // 헤더
-                                Container(
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF5F5F5),
-                                    borderRadius: const BorderRadius.only(
-                                      topLeft: Radius.circular(12),
-                                      topRight: Radius.circular(12),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        flex: 3,
-                                        child: Text(
-                                          '회의명',
-                                          style: _headerStyle(),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        flex: 2,
-                                        child: Text(
-                                          '날짜',
-                                          style: _headerStyle(),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        flex: 1,
-                                        child: Text(
-                                          '상태',
-                                          style: _headerStyle(),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 40),
-                                    ],
-                                  ),
-                                ),
-                                // 행들
-                                ...meetings.map(
-                                  (m) => InkWell(
-                                    onTap: () =>
-                                        context.push('/detail/${m.meetingId}'),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(16),
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          top: BorderSide(
-                                            color: Colors.grey[200]!,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 3,
-                                            child: Text(
-                                              m.title,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                          Expanded(
-                                            flex: 2,
-                                            child: Text(
-                                              m.formattedDate,
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                          ),
-                                          Expanded(
-                                            flex: 1,
-                                            child: Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: StatusBadge(
-                                                statusLabel: m.statusLabel,
-                                              ),
-                                            ),
-                                          ),
-                                          // 이름 변경 버튼
-                                          SizedBox(
-                                            width: 40,
-                                            child: IconButton(
-                                              onPressed: () => renameMeeting(
-                                                context,
-                                                ref,
-                                                m.meetingId,
-                                                m.title,
-                                              ),
-                                              icon: const Icon(
-                                                Icons.edit_outlined,
-                                                size: 18,
-                                              ),
-                                              color: const Color(0xFF378ADD),
-                                              tooltip: '이름 변경',
-                                              splashRadius: 20,
-                                            ),
-                                          ),
-                                          // 삭제 버튼
-                                          SizedBox(
-                                            width: 40,
-                                            child: IconButton(
-                                              onPressed: () =>
-                                                  _confirmDeleteMeeting(
-                                                    context,
-                                                    ref,
-                                                    m.meetingId,
-                                                    m.title,
-                                                  ),
-                                              icon: const Icon(
-                                                Icons.delete_outline,
-                                                size: 18,
-                                              ),
-                                              color: const Color(0xFFA32D2D),
-                                              tooltip: '삭제',
-                                              splashRadius: 20,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                    loading: () => const Padding(
-                      padding: EdgeInsets.all(40),
-                      child: LoadingView(),
-                    ),
-                    error: (e, _) => ErrorRetryView(
-                      error: e,
-                      onRetry: () => ref.invalidate(meetingsProvider),
-                    ),
-                  ),
-                ],
+    return WorkspaceScaffold(
+      title: '회의록 기록',
+      body: SingleChildScrollView(
+        child: WorkspacePage(
+          maxWidth: 960,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '회의록 기록',
+                style: textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
+              const SizedBox(height: 8),
+              Text(
+                '지난 회의의 안건과 결론을 찾아보세요.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: WorkspaceColors.muted,
+                ),
+              ),
+              const SizedBox(height: 28),
+              meetingsAsync.when(
+                data: (meetings) => meetings.isEmpty
+                    ? Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.description_outlined,
+                                size: 30,
+                                color: WorkspaceColors.primary,
+                              ),
+                              const SizedBox(height: 12),
+                              Text('아직 회의록이 없어요', style: textTheme.titleMedium),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: () => context.go('/'),
+                                icon: const Icon(Icons.upload_file_outlined),
+                                label: const Text('파일로 회의록 만들기'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final meeting in meetings)
+                            _MeetingCard(meeting: meeting),
+                        ],
+                      ),
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: LoadingView(),
+                ),
+                error: (error, _) => ErrorRetryView(
+                  error: error,
+                  onRetry: () => ref.invalidate(meetingsProvider),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
+}
 
-  TextStyle _headerStyle() => TextStyle(
-    fontSize: 13,
-    fontWeight: FontWeight.w500,
-    color: Colors.grey[600],
-  );
+class _MeetingCard extends ConsumerWidget {
+  const _MeetingCard({required this.meeting});
+
+  final Meeting meeting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textTheme = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push(
+          meeting.status == MeetingStatus.completed
+              ? '/detail/${meeting.id}'
+              : '/result/${meeting.id}',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final title = Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: WorkspaceColors.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.description_outlined,
+                      size: 19,
+                      color: WorkspaceColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(meeting.title, style: textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          meeting.formattedDate,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: WorkspaceColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+              final controls = Wrap(
+                spacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  MeetingStatusBadge(meeting),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    onPressed: () =>
+                        renameMeeting(context, ref, meeting.id, meeting.title),
+                    icon: const Icon(Icons.edit_outlined, size: 19),
+                    color: WorkspaceColors.primary,
+                    tooltip: '이름 변경',
+                  ),
+                  IconButton(
+                    onPressed: () => confirmDeleteMeeting(
+                      context,
+                      ref,
+                      meeting.id,
+                      meeting.title,
+                    ),
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    color: Theme.of(context).colorScheme.error,
+                    tooltip: '삭제',
+                  ),
+                ],
+              );
+
+              if (constraints.maxWidth < 600) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, const SizedBox(height: 6), controls],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: title),
+                  const SizedBox(width: 14),
+                  controls,
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }

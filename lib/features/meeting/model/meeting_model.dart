@@ -1,43 +1,88 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// 회의록 처리 상태. Firestore `meetings.status`에 이름 그대로 저장한다.
+enum MeetingStatus { transcribing, analyzing, completed, failed }
+
+/// 처리 중인데 이 시간 넘게 갱신이 없으면 중단된 것으로 본다
+/// (브라우저 처리 방식이라 탭을 닫으면 처리가 멈춘다).
+const stalledAfter = Duration(minutes: 10);
+
+typedef Progress = ({int done, int total});
+
 class Meeting {
-  final int meetingId;
+  final String id;
   final String title;
-  final String status;
-  // 실제 변환 완료 여부: completed(완료) / processing(변환 중) / failed(실패) / pending(미완료)
-  final String statusLabel;
-  final DateTime createdAt;
-  final int? duration;
-  final String? participants;
+  final MeetingStatus status;
+  final Progress? progress;
+  final String? error;
+  final String? templateId;
+  final List<String> sectionTitles;
+  final String audioFileName;
+  final int? durationSec;
   final String? rawText;
+  final String? participants;
+
+  /// 참석자 이름 목록(쉼표로 저장된 [participants]를 나눈 것).
+  List<String> get participantList => (participants ?? '')
+      .split(',')
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList();
+  final DateTime createdAt;
+  final DateTime? updatedAt;
   final List<AgendaItem> agendaItems;
 
   Meeting({
-    required this.meetingId,
+    required this.id,
     required this.title,
     required this.status,
-    this.statusLabel = 'pending',
     required this.createdAt,
-    this.duration,
-    this.participants,
+    this.progress,
+    this.error,
+    this.templateId,
+    this.sectionTitles = const [],
+    this.audioFileName = '',
+    this.durationSec,
     this.rawText,
+    this.participants,
+    this.updatedAt,
     this.agendaItems = const [],
   });
 
-  factory Meeting.fromJson(Map<String, dynamic> json) {
+  factory Meeting.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc, {
+    List<AgendaItem> agendaItems = const [],
+  }) {
+    final d = doc.data() ?? const <String, dynamic>{};
+    final p = d['progress'];
     return Meeting(
-      meetingId: json['meeting_id'],
-      title: json['title'],
-      status: json['status'],
-      statusLabel: json['status_label'] ?? 'pending',
-      createdAt: DateTime.parse(json['created_at']),
-      duration: json['duration'],
-      participants: json['participants'],
-      rawText: json['raw_text'],
-      agendaItems:
-          (json['agenda_items'] as List<dynamic>?)
-              ?.map((e) => AgendaItem.fromJson(e))
-              .toList() ??
-          [],
+      id: doc.id,
+      title: d['title'] as String? ?? '',
+      status:
+          MeetingStatus.values.asNameMap()[d['status']] ?? MeetingStatus.failed,
+      progress: p is Map && p['done'] is int && p['total'] is int
+          ? (done: p['done'] as int, total: p['total'] as int)
+          : null,
+      error: d['error'] as String?,
+      templateId: d['templateId'] as String?,
+      sectionTitles: strList(d['sectionTitles']),
+      audioFileName: d['audioFileName'] as String? ?? '',
+      durationSec: d['durationSec'] as int?,
+      rawText: d['rawText'] as String?,
+      participants: d['participants'] as String?,
+      createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
+      agendaItems: agendaItems,
     );
+  }
+
+  bool get isProcessing =>
+      status == MeetingStatus.transcribing || status == MeetingStatus.analyzing;
+
+  bool isStalled(DateTime now) {
+    if (!isProcessing) return false;
+    final last = updatedAt ?? createdAt;
+    return now.difference(last) > stalledAfter;
   }
 
   String get formattedDate {
@@ -47,20 +92,25 @@ class Meeting {
   }
 
   Meeting copyWith({String? title, List<AgendaItem>? agendaItems}) => Meeting(
-    meetingId: meetingId,
+    id: id,
     title: title ?? this.title,
     status: status,
-    statusLabel: statusLabel,
-    createdAt: createdAt,
-    duration: duration,
-    participants: participants,
+    progress: progress,
+    error: error,
+    templateId: templateId,
+    sectionTitles: sectionTitles,
+    audioFileName: audioFileName,
+    durationSec: durationSec,
     rawText: rawText,
+    participants: participants,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
     agendaItems: agendaItems ?? this.agendaItems,
   );
 }
 
 class AgendaItem {
-  final int? itemId;
+  final String id;
   final String agenda;
   final int order;
   final String? content;
@@ -72,7 +122,7 @@ class AgendaItem {
   final List<bool> actionChecked;
 
   AgendaItem({
-    this.itemId,
+    this.id = '',
     required this.agenda,
     required this.order,
     this.content,
@@ -84,26 +134,35 @@ class AgendaItem {
     this.actionChecked = const [],
   });
 
-  static List<String> _strList(dynamic v) =>
-      v is List ? v.map((e) => e.toString()).toList() : <String>[];
-
-  static List<bool> _boolList(dynamic v) =>
-      v is List ? v.map((e) => e == true).toList() : <bool>[];
-
-  factory AgendaItem.fromJson(Map<String, dynamic> json) {
+  factory AgendaItem.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data() ?? const <String, dynamic>{};
     return AgendaItem(
-      itemId: json['item_id'],
-      agenda: json['agenda'] ?? '',
-      order: json['order'] ?? 0,
-      content: json['content'],
-      discussions: _strList(json['discussions']),
-      speakerPoints: _strList(json['speaker_points']),
-      decision: json['decision'],
-      completedItems: _strList(json['completed_items']),
-      actionItems: _strList(json['action_items']),
-      actionChecked: _boolList(json['action_checked']),
+      id: doc.id,
+      agenda: d['agenda'] as String? ?? '',
+      order: d['order'] as int? ?? 0,
+      content: d['content'] as String?,
+      discussions: strList(d['discussions']),
+      speakerPoints: strList(d['speakerPoints']),
+      decision: d['decision'] as String?,
+      completedItems: strList(d['completedItems']),
+      actionItems: strList(d['actionItems']),
+      actionChecked: d['actionChecked'] is List
+          ? (d['actionChecked'] as List).map((e) => e == true).toList()
+          : const [],
     );
   }
+
+  Map<String, dynamic> toFirestore() => {
+    'agenda': agenda,
+    'order': order,
+    'content': content,
+    'discussions': discussions,
+    'speakerPoints': speakerPoints,
+    'decision': decision,
+    'completedItems': completedItems,
+    'actionItems': actionItems,
+    'actionChecked': actionChecked,
+  };
 
   // index 위치의 할 일이 체크됐는지 (배열이 짧으면 false)
   bool isActionChecked(int index) =>
@@ -111,7 +170,7 @@ class AgendaItem {
 
   AgendaItem copyWith({List<String>? actionItems, List<bool>? actionChecked}) =>
       AgendaItem(
-        itemId: itemId,
+        id: id,
         agenda: agenda,
         order: order,
         content: content,
@@ -124,41 +183,16 @@ class AgendaItem {
       );
 }
 
-class AudioFile {
-  final int transcriptId;
-  // 회의가 삭제되면 음성은 보존되지만 연결이 끊겨 null이 된다(고아 음성).
-  final int? meetingId;
-  final String audioFilePath;
-  final String? customName;
+/// Firestore 배열 필드를 문자열 목록으로. 배열이 아니면 빈 목록, null 항목은 버린다.
+List<String> strList(dynamic v) => v is List
+    ? v.where((e) => e != null).map((e) => e.toString()).toList()
+    : const [];
 
-  AudioFile({
-    required this.transcriptId,
-    required this.meetingId,
-    required this.audioFilePath,
-    this.customName,
-  });
+final _agendaPrefix = RegExp(
+  r'^\s*(?:\[\s*안건\s*\d+\s*\]|안건\s*\d+\s*[:：.)\-–—]?|\d+\s*[.)])\s*(\S.*?)\s*$',
+);
 
-  factory AudioFile.fromJson(Map<String, dynamic> json) {
-    return AudioFile(
-      transcriptId: json['transcript_id'],
-      meetingId: json['meeting_id'],
-      audioFilePath: json['audio_file_path'],
-      customName: json['custom_name'],
-    );
-  }
-
-  String get filename => audioFilePath.split('/').last;
-
-  // 사용자가 이름을 지정했으면 그 이름을, 아니면 파일명을 표시
-  String get displayName =>
-      (customName != null && customName!.trim().isNotEmpty)
-          ? customName!
-          : filename;
-
-  AudioFile copyWith({String? customName}) => AudioFile(
-    transcriptId: transcriptId,
-    meetingId: meetingId,
-    audioFilePath: audioFilePath,
-    customName: customName ?? this.customName,
-  );
-}
+/// AI가 안건 제목 앞에 붙이는 "안건 1:", "1." 같은 번호 머리말을 뗀다.
+/// 화면이 번호를 따로 매기므로 겹치지 않게 한다. 머리말만 있으면 그대로 둔다.
+String cleanAgendaTitle(String raw) =>
+    _agendaPrefix.firstMatch(raw)?.group(1) ?? raw.trim();

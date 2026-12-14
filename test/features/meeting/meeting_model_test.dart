@@ -1,101 +1,186 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
+import 'package:meet_docs_web/features/template/model/template_model.dart';
 
 void main() {
-  group('Meeting.fromJson', () {
-    test('회의 목록 응답(안건 없음)을 읽는다', () {
-      final m = Meeting.fromJson({
-        'meeting_id': 3,
-        'title': '기술 스택 결정',
-        'status': 'recording',
-        'status_label': 'failed',
-        'created_at': '2026-08-20T01:02:03',
-      });
+  late FakeFirebaseFirestore db;
 
-      expect(m.meetingId, 3);
-      expect(m.title, '기술 스택 결정');
-      expect(m.statusLabel, 'failed');
-      expect(m.agendaItems, isEmpty);
+  setUp(() => db = FakeFirebaseFirestore());
+
+  Future<DocumentSnapshot<Map<String, dynamic>>> put(
+    String path,
+    Map<String, dynamic> data,
+  ) async {
+    await db.doc(path).set(data);
+    return db.doc(path).get();
+  }
+
+  group('Meeting.fromFirestore', () {
+    test('status 문자열을 MeetingStatus로 바꾸고 모르는 값은 failed로 본다', () async {
+      final ok = Meeting.fromFirestore(
+        await put('meetings/a', {
+          'title': '기술 스택',
+          'status': 'analyzing',
+          'audioFileName': 'a.mp3',
+          'createdAt': Timestamp.fromDate(DateTime(2026, 8, 20)),
+        }),
+      );
+      final unknown = Meeting.fromFirestore(
+        await put('meetings/b', {'title': 't', 'status': 'recording'}),
+      );
+
+      expect(ok.id, 'a');
+      expect(ok.title, '기술 스택');
+      expect(ok.status, MeetingStatus.analyzing);
+      expect(ok.audioFileName, 'a.mp3');
+      expect(ok.createdAt, DateTime(2026, 8, 20));
+      expect(unknown.status, MeetingStatus.failed);
     });
 
-    test('status_label이 없으면 pending으로 본다', () {
-      final m = Meeting.fromJson({
-        'meeting_id': 1,
-        'title': 't',
-        'status': 'recording',
-        'created_at': '2026-08-20T00:00:00',
-      });
+    test('progress, sectionTitles, error를 읽는다', () async {
+      final m = Meeting.fromFirestore(
+        await put('meetings/a', {
+          'title': 't',
+          'status': 'transcribing',
+          'progress': {'done': 2, 'total': 5},
+          'sectionTitles': ['예산', '일정'],
+          'error': '오류',
+        }),
+      );
 
-      expect(m.statusLabel, 'pending');
+      expect(m.progress, (done: 2, total: 5));
+      expect(m.sectionTitles, ['예산', '일정']);
+      expect(m.error, '오류');
     });
 
-    test('안건 목록을 함께 읽는다', () {
-      final m = Meeting.fromJson({
-        'meeting_id': 1,
-        'title': 't',
-        'status': 'recording',
-        'created_at': '2026-08-20T00:00:00',
-        'agenda_items': [
-          {'item_id': 10, 'agenda': '일정', 'order': 1, 'action_items': ['배포']},
-        ],
-      });
+    test('createdAt이 아직 없으면(서버 시간 대기) 지금 시각으로 본다', () async {
+      final m = Meeting.fromFirestore(
+        await put('meetings/a', {'title': 't', 'status': 'transcribing'}),
+      );
 
-      expect(m.agendaItems.single.agenda, '일정');
-      expect(m.agendaItems.single.actionItems, ['배포']);
+      expect(
+        DateTime.now().difference(m.createdAt).inSeconds.abs() < 5,
+        isTrue,
+      );
+    });
+  });
+
+  group('Meeting.isStalled', () {
+    final now = DateTime(2026, 12, 13, 12);
+    Meeting meeting(MeetingStatus status, DateTime? updatedAt) => Meeting(
+      id: 'a',
+      title: 't',
+      status: status,
+      createdAt: now,
+      updatedAt: updatedAt,
+    );
+
+    test('처리 중이고 11분 동안 갱신이 없으면 중단된 것으로 본다', () {
+      final at = now.subtract(const Duration(minutes: 11));
+      expect(meeting(MeetingStatus.transcribing, at).isStalled(now), isTrue);
+      expect(meeting(MeetingStatus.analyzing, at).isStalled(now), isTrue);
+    });
+
+    test('9분 전에 갱신됐으면 중단이 아니다', () {
+      final at = now.subtract(const Duration(minutes: 9));
+      expect(meeting(MeetingStatus.transcribing, at).isStalled(now), isFalse);
+    });
+
+    test('완료·실패한 회의는 중단으로 보지 않는다', () {
+      final at = now.subtract(const Duration(hours: 3));
+      expect(meeting(MeetingStatus.completed, at).isStalled(now), isFalse);
+      expect(meeting(MeetingStatus.failed, at).isStalled(now), isFalse);
     });
   });
 
   group('AgendaItem', () {
-    test('빠진 필드는 빈 값으로 채운다', () {
-      final a = AgendaItem.fromJson({});
-
-      expect(a.agenda, '');
-      expect(a.order, 0);
-      expect(a.discussions, isEmpty);
-      expect(a.actionChecked, isEmpty);
-    });
-
-    test('목록 필드가 배열이 아니면 빈 목록으로 본다', () {
-      final a = AgendaItem.fromJson({'discussions': 'not a list', 'action_items': null});
-
-      expect(a.discussions, isEmpty);
-      expect(a.actionItems, isEmpty);
-    });
-
     test('체크 배열이 할 일보다 짧으면 나머지는 체크 안 됨', () {
-      final a = AgendaItem.fromJson({
-        'action_items': ['a', 'b', 'c'],
-        'action_checked': [true],
-      });
+      final item = AgendaItem(
+        agenda: 'x',
+        order: 0,
+        actionItems: ['a', 'b', 'c'],
+        actionChecked: [true],
+      );
+      expect(item.isActionChecked(0), isTrue);
+      expect(item.isActionChecked(1), isFalse);
+      expect(item.isActionChecked(5), isFalse);
+    });
 
-      expect(a.isActionChecked(0), isTrue);
-      expect(a.isActionChecked(1), isFalse);
-      expect(a.isActionChecked(2), isFalse);
+    test('toFirestore → fromFirestore 왕복 시 필드를 보존한다', () async {
+      final item = AgendaItem(
+        agenda: '배포',
+        order: 2,
+        content: '내용',
+        discussions: ['논의'],
+        speakerPoints: ['A: 발언'],
+        decision: '금요일',
+        completedItems: ['한 일'],
+        actionItems: ['할 일'],
+        actionChecked: [true],
+      );
+      final read = AgendaItem.fromFirestore(
+        await put('meetings/a/agendaItems/i1', item.toFirestore()),
+      );
+
+      expect(read.id, 'i1');
+      expect(read.agenda, '배포');
+      expect(read.order, 2);
+      expect(read.content, '내용');
+      expect(read.discussions, ['논의']);
+      expect(read.speakerPoints, ['A: 발언']);
+      expect(read.decision, '금요일');
+      expect(read.completedItems, ['한 일']);
+      expect(read.actionItems, ['할 일']);
+      expect(read.actionChecked, [true]);
+    });
+
+    test('빠지거나 배열이 아닌 목록 필드는 빈 목록으로 본다', () async {
+      final read = AgendaItem.fromFirestore(
+        await put('meetings/a/agendaItems/i1', {'discussions': 'x'}),
+      );
+      expect(read.agenda, '');
+      expect(read.discussions, isEmpty);
+      expect(read.actionItems, isEmpty);
     });
   });
 
-  group('AudioFile.displayName', () {
-    test('이름을 붙였으면 그 이름을 쓴다', () {
-      final f = AudioFile.fromJson({
-        'transcript_id': 1,
-        'meeting_id': 1,
-        'audio_file_path': 'uploads/meeting_1.webm',
-        'custom_name': '주간 회의',
-      });
+  group('Template.fromFirestore', () {
+    test('안건과 참석자 목록을 읽고 빈 안건은 버린다', () async {
+      final t = Template.fromFirestore(
+        await put('templates/t1', {
+          'name': '주간 회의',
+          'agendaItems': ['예산', ''],
+          'participants': ['민건', '수진'],
+        }),
+      );
+      expect(t.id, 't1');
+      expect(t.name, '주간 회의');
+      expect(t.agendaItems, ['예산']);
+      expect(t.participants, ['민건', '수진']);
+    });
+  });
 
-      expect(f.displayName, '주간 회의');
+  group('cleanAgendaTitle', () {
+    test('"안건 N:" 같은 번호 머리말을 뗀다', () {
+      for (final raw in [
+        '안건 1: 기관 서버 도입',
+        '안건1 - 기관 서버 도입',
+        '안건 2. 기관 서버 도입',
+        '[안건 3] 기관 서버 도입',
+        '1. 기관 서버 도입',
+        '2) 기관 서버 도입',
+        '  안건 1 : 기관 서버 도입 ',
+      ]) {
+        expect(cleanAgendaTitle(raw), '기관 서버 도입', reason: raw);
+      }
     });
 
-    test('이름이 없거나 공백이면 파일명을 쓴다', () {
-      final f = AudioFile.fromJson({
-        'transcript_id': 1,
-        'meeting_id': null,
-        'audio_file_path': 'uploads/meeting_1.webm',
-        'custom_name': '  ',
-      });
-
-      expect(f.displayName, 'meeting_1.webm');
-      expect(f.meetingId, isNull);
+    test('머리말만 있거나 번호가 제목의 일부면 그대로 둔다', () {
+      expect(cleanAgendaTitle('안건 3'), '안건 3');
+      expect(cleanAgendaTitle('2026년 예산'), '2026년 예산');
+      expect(cleanAgendaTitle('3D 프린터 구매'), '3D 프린터 구매');
     });
   });
 }

@@ -1,500 +1,525 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:http_parser/http_parser.dart';
-import '../../../core/constants/api_constants.dart';
+import '../../../core/theme/workspace_theme.dart';
 import '../../../core/utils/web_file_picker.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/upload_title_dialog.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../../meeting/model/meeting_model.dart';
-import '../../audio/audio_actions.dart';
+import '../../processing/audio/audio_preparer.dart';
+import '../../processing/processing_provider.dart';
+import '../../template/model/template_model.dart';
+import '../../template/provider/template_provider.dart';
+import 'guest_banner.dart';
 import '../../../core/network/error_message.dart';
 
 class HomeScreen extends ConsumerWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.templateId});
+
+  final String? templateId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final meetingsAsync = ref.watch(meetingsProvider);
-    final audioFilesAsync = ref.watch(audioFilesProvider);
+    final meetings = ref.watch(meetingsProvider);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: Row(
-        children: [
-          const Sidebar(),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 헤더
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            '홈',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '최근 회의 및 음성 기록',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey[600],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 32),
-
-                  // 음성 파일 업로드 (기존 녹음 파일을 직접 올려 변환)
-                  const _AudioUploadCard(),
-
-                  const SizedBox(height: 32),
-
-                  // 2열 그리드
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 최근 회의록
-                      Expanded(
-                        child: _SectionCard(
-                          title: '최근 회의록',
-                          icon: Icons.list_alt_outlined,
-                          onMoreTap: () => context.go('/history'),
-                          child: meetingsAsync.when(
-                            data: (meetings) => meetings.isEmpty
-                                ? const _EmptyState(message: '아직 회의록이 없어요')
-                                : Column(
-                                    children: meetings
-                                        .take(3)
-                                        .map((m) => _MeetingItem(meeting: m))
-                                        .toList(),
-                                  ),
-                            loading: () => const Center(
-                              child: CircularProgressIndicator(),
-                            ),
-                            error: (e, _) =>
-                                _EmptyState(message: '불러오기 실패: ${friendlyError(e)}'),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(width: 32),
-
-                      // 최근 음성 기록
-                      Expanded(
-                        child: _SectionCard(
-                          title: '최근 음성 기록',
-                          icon: Icons.mic_outlined,
-                          iconColor: const Color(0xFFD85A30),
-                          onMoreTap: () => context.go('/audio'),
-                          child: audioFilesAsync.when(
-                            data: (files) => files.isEmpty
-                                ? const _EmptyState(message: '아직 음성 기록이 없어요')
-                                : Column(
-                                    children: files
-                                        .take(3)
-                                        .map((f) => _AudioItem(audio: f))
-                                        .toList(),
-                                  ),
-                            loading: () => const Center(
-                              child: CircularProgressIndicator(),
-                            ),
-                            error: (e, _) =>
-                                _EmptyState(message: '불러오기 실패: ${friendlyError(e)}'),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+    return WorkspaceScaffold(
+      title: '홈',
+      body: SingleChildScrollView(
+        child: WorkspacePage(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const GuestBanner(),
+              _UploadWorkspace(
+                key: ValueKey(templateId),
+                initialTemplateId: templateId,
               ),
-            ),
+              const SizedBox(height: 28),
+              _RecentPanel(
+                title: '최근 회의록',
+                icon: Icons.description_outlined,
+                onViewAll: () => context.go('/history'),
+                child: meetings.when(
+                  data: (items) => items.isEmpty
+                      ? const _ListNotice('저장된 회의록이 없습니다.')
+                      : LayoutBuilder(
+                          builder: (context, bounds) {
+                            final recent = items.take(6).toList();
+                            if (bounds.maxWidth < 720) {
+                              return Column(
+                                children: [
+                                  for (final item in recent)
+                                    _MeetingItem(meeting: item),
+                                ],
+                              );
+                            }
+                            // 넓은 화면은 두 열.
+                            final half = (recent.length + 1) ~/ 2;
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (final column in [
+                                  recent.take(half),
+                                  recent.skip(half),
+                                ])
+                                  Expanded(
+                                    child: Column(
+                                      children: [
+                                        for (final item in column)
+                                          _MeetingItem(meeting: item),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                  loading: () => const _ListNotice('회의록 불러오는 중', loading: true),
+                  error: (error, _) => _ListNotice(
+                    friendlyError(error),
+                    onRetry: () => ref.invalidate(meetingsProvider),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-// 기존 음성 파일을 골라 업로드 → 회의 생성 → 변환 화면으로 이동.
-// 녹음이 어려운 경우나, 업로드 실패 시 PC에 자동 저장된 녹음을 다시 올릴 때 사용.
-class _AudioUploadCard extends ConsumerStatefulWidget {
-  const _AudioUploadCard();
+class _UploadWorkspace extends ConsumerStatefulWidget {
+  const _UploadWorkspace({super.key, this.initialTemplateId});
+
+  final String? initialTemplateId;
 
   @override
-  ConsumerState<_AudioUploadCard> createState() => _AudioUploadCardState();
+  ConsumerState<_UploadWorkspace> createState() => _UploadWorkspaceState();
 }
 
-class _AudioUploadCardState extends ConsumerState<_AudioUploadCard> {
+class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
+  // '' = 기본 양식
+  late String _templateId = widget.initialTemplateId ?? '';
   bool _busy = false;
   String _status = '';
 
-  Future<void> _pickAndUpload() async {
+  Future<void> _pickAndUpload(
+    String templateName,
+    List<String> sections,
+    List<String> participants,
+  ) async {
     if (_busy) return;
-    final picked = await pickFile(
-      ['webm', 'm4a', 'mp3', 'wav', 'ogg', 'opus', 'aac', 'mp4'],
-    );
-    if (picked == null || picked.bytes.isEmpty) return; // 취소/빈 파일
-
-    // 서버 상한을 넘는 파일은 회의를 만들거나 올리기 전에 막는다
-    // (올린 뒤 거절되면 업로드 시간도 날리고 빈 회의만 남는다).
-    if (picked.bytes.length > ApiConstants.maxUploadMb * 1024 * 1024) {
-      if (!mounted) return;
-      final mb = (picked.bytes.length / 1024 / 1024).toStringAsFixed(0);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '파일이 너무 큽니다 (${mb}MB, 최대 ${ApiConstants.maxUploadMb}MB).',
-          ),
-        ),
-      );
-      return;
-    }
-
-    // 변환 시작 전 회의록 제목·음성 이름을 정한다 (기본값은 파일명에서 확장자 제거)
-    final base = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
-    if (!mounted) return;
-    final titles = await showUploadTitleDialog(
-      context,
-      initialValue: base.isEmpty ? '업로드된 음성' : base,
-    );
-    if (titles == null) return; // 취소
-
+    final selectedTemplateId = _templateId.isEmpty ? null : _templateId;
     setState(() {
       _busy = true;
-      _status = '회의 생성 중...';
+      _status = '음성 파일 선택 중';
     });
     try {
-      final dio = ref.read(dioProvider);
-      // 1) 회의 생성
-      final create = ref.read(createMeetingProvider);
-      final meeting = await create(titles.meetingTitle, <String>[], <String>[]);
+      final picked = await pickFile(allowedAudioExtensions);
+      if (picked == null || !mounted) return;
 
-      // 2) 업로드 (진행률 표시 — 0%에서 멈추면 연결/콜드스타트, 천천히 오르면 회선/크기 문제)
-      final mb = (picked.bytes.length / 1024 / 1024).toStringAsFixed(1);
-      setState(() => _status = '업로드 준비 중... (${mb}MB)');
-      final ext = picked.name.contains('.')
-          ? picked.name.split('.').last.toLowerCase()
-          : 'webm';
-      final formData = FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          picked.bytes,
-          filename: picked.name,
-          contentType: MediaType('audio', ext),
-        ),
-      });
-      final uploadResponse = await dio.post(
-        ApiConstants.uploadAudio(meeting.meetingId),
-        data: formData,
-        options: Options(
-          sendTimeout: const Duration(minutes: 10),
-          receiveTimeout: const Duration(minutes: 10),
-        ),
-        onSendProgress: (sent, total) {
-          if (!mounted || total <= 0) return;
-          final pct = (sent / total * 100).clamp(0, 100).toStringAsFixed(0);
-          setState(() => _status = '업로드 중... $pct% (${mb}MB)');
-        },
+      final invalid = validateAudioFile(picked.name, picked.bytes.length);
+      if (invalid != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(invalid)));
+        return;
+      }
+
+      final base = picked.name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+      final title = await showUploadTitleDialog(
+        context,
+        initialValue: base.isEmpty ? '업로드된 음성' : base,
+        templateName: templateName,
       );
+      if (title == null || !mounted) return;
 
-      // 2-1) 음성 이름 저장
-      final transcriptId = uploadResponse.data['transcript_id'] as int;
-      await ref.read(updateAudioNameProvider)(transcriptId, titles.audioName);
-
-      // 3) 목록 갱신 + 변환 화면으로 이동 (STT→분석→저장 자동 진행)
-      ref.invalidate(audioFilesProvider);
-      ref.invalidate(meetingsProvider);
-      if (mounted) context.go('/result/${meeting.meetingId}');
-    } catch (e) {
+      setState(() => _status = '회의 생성 중');
+      final meetingId = await ref
+          .read(meetingRepositoryProvider)
+          .create(
+            title: title,
+            audioFileName: picked.name,
+            templateId: selectedTemplateId,
+            sectionTitles: sections,
+            participants: participants,
+          );
+      // 처리는 화면과 따로 진행된다(결과 화면에서 진행 상황을 본다).
+      ref
+          .read(processingProvider.notifier)
+          .start(
+            meetingId,
+            picked.bytes,
+            picked.name,
+            sections,
+            participants: participants,
+          );
+      if (mounted) context.go('/result/$meetingId');
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('시작 실패: ${friendlyError(error)}')),
+        );
+      }
+    } finally {
       if (mounted) {
         setState(() {
           _busy = false;
           _status = '';
         });
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('업로드 실패: ${friendlyError(e)}')));
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE6F1FB),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.upload_file_outlined,
-              color: Color(0xFF378ADD),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '음성 파일 업로드',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _busy
-                      ? _status
-                      : '녹음 파일(webm·m4a·mp3·wav 등)을 올려 회의록으로 변환합니다',
-                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          ElevatedButton.icon(
-            onPressed: _busy ? null : _pickAndUpload,
-            icon: _busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : const Icon(Icons.folder_open, size: 18),
-            label: Text(_busy ? '처리 중' : '파일 선택'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF378ADD),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final Color? iconColor;
-  final VoidCallback onMoreTap;
-  final Widget child;
-
-  const _SectionCard({
-    required this.title,
-    required this.icon,
-    this.iconColor,
-    required this.onMoreTap,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final templates = ref.watch(templatesProvider);
+    final templateList = templates.valueOrNull ?? const <Template>[];
+    final options = {
+      '': defaultMeetingTemplateName,
+      for (final template in templateList) template.id: template.name,
+    };
+    final selectedName = options[_templateId];
+    final selectedSections = [
+      for (final t in templateList)
+        if (t.id == _templateId) ...t.agendaItems,
+    ];
+    final selectedParticipants = [
+      for (final t in templateList)
+        if (t.id == _templateId) ...t.participants,
+    ];
+    final form = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Icon(icon, size: 18, color: iconColor ?? Colors.grey[700]),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+                const _IconTile(Icons.upload_file_outlined, size: 42),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '음성 파일 업로드',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
               ],
             ),
-            TextButton(onPressed: onMoreTap, child: const Text('더보기 →')),
+            const SizedBox(height: 18),
+            InputDecorator(
+              decoration: const InputDecoration(labelText: '회의록 양식'),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  isDense: true,
+                  value: _templateId,
+                  onChanged: _busy
+                      ? null
+                      : (id) {
+                          if (id != null) setState(() => _templateId = id);
+                        },
+                  items: [
+                    for (final entry in options.entries)
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(
+                          entry.value,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    if (selectedName == null)
+                      DropdownMenuItem(
+                        value: _templateId,
+                        enabled: false,
+                        child: Text(
+                          templates.isLoading ? '양식 불러오는 중' : '선택한 양식이 없습니다',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (templates.hasError ||
+                selectedName == null && !templates.isLoading)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => ref.invalidate(templatesProvider),
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('맞춤 양식 다시 불러오기'),
+                ),
+              ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _busy || selectedName == null
+                  ? null
+                  : () => _pickAndUpload(
+                      selectedName,
+                      selectedSections,
+                      selectedParticipants,
+                    ),
+              icon: const Icon(Icons.folder_open_rounded),
+              label: const Text('파일 선택'),
+            ),
+            const SizedBox(height: 8),
+            Semantics(
+              liveRegion: _busy,
+              child: Text(
+                _busy
+                    ? _status
+                    : 'MP3, WAV, M4A, WEBM 등 · 최대 $maxUploadMb MB · 2시간 이하',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: WorkspaceColors.muted,
+                  fontSize: 13,
+                ),
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
-        child,
-      ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 760;
+        final intro = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              container: true,
+              header: true,
+              child: Text(
+                '음성 파일로\n회의록 만들기',
+                style: TextStyle(
+                  color: WorkspaceColors.ink,
+                  fontSize: wide ? 47 : 32,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.2,
+                  height: 1.12,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              '양식을 고르고 파일을 올리면 AI가 안건과 결론을 정리합니다.',
+              style: TextStyle(
+                color: WorkspaceColors.muted,
+                fontSize: 16,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextButton.icon(
+              onPressed: () => context.go('/templates'),
+              icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
+              label: const Text('회의 템플릿 관리'),
+              style: TextButton.styleFrom(
+                foregroundColor: WorkspaceColors.primaryDeep,
+                padding: const EdgeInsets.symmetric(horizontal: 0),
+              ),
+            ),
+          ],
+        );
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: WorkspaceColors.heroGradient,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white, width: 1.5),
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(wide ? 28 : 18),
+            child: wide
+                ? Row(
+                    children: [
+                      Expanded(child: intro),
+                      const SizedBox(width: 28),
+                      SizedBox(width: 370, child: form),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [intro, const SizedBox(height: 12), form],
+                  ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _IconTile extends StatelessWidget {
+  const _IconTile(this.icon, {this.size = 36});
+
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: WorkspaceColors.primarySoft,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, size: 20, color: WorkspaceColors.primary),
+    );
+  }
+}
+
+class _RecentPanel extends StatelessWidget {
+  const _RecentPanel({
+    required this.title,
+    required this.icon,
+    required this.onViewAll,
+    required this.child,
+  });
+
+  final String title;
+  final IconData icon;
+  final VoidCallback onViewAll;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: WorkspaceColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 9, 9, 9),
+            child: Row(
+              children: [
+                _IconTile(icon),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: onViewAll,
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                  label: const Text('전체 보기'),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, thickness: 1),
+          child,
+        ],
+      ),
     );
   }
 }
 
 class _MeetingItem extends StatelessWidget {
-  final Meeting meeting;
-
   const _MeetingItem({required this.meeting});
+
+  final Meeting meeting;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
+    return Material(
+      color: Colors.white,
       child: InkWell(
-        onTap: () => context.push('/detail/${meeting.meetingId}'),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  meeting.title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                  ),
+        onTap: () => context.push(
+          meeting.status == MeetingStatus.completed
+              ? '/detail/${meeting.id}'
+              : '/result/${meeting.id}',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      meeting.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${meeting.createdAt.month}월 ${meeting.createdAt.day}일',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: WorkspaceColors.muted,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${meeting.createdAt.month}월 ${meeting.createdAt.day}일',
-                  style: TextStyle(fontSize: 13, color: Colors.grey[500]),
-                ),
-              ],
-            ),
-            StatusBadge(statusLabel: meeting.statusLabel),
-          ],
+              ),
+              const SizedBox(width: 8),
+              MeetingStatusBadge(meeting),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 17,
+                color: WorkspaceColors.muted,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _AudioItem extends ConsumerWidget {
-  final AudioFile audio;
+class _ListNotice extends StatelessWidget {
+  const _ListNotice(this.message, {this.loading = false, this.onRetry});
 
-  const _AudioItem({required this.audio});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            audio.displayName,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => playAudio(context, audio.transcriptId),
-                  icon: const Icon(Icons.play_arrow, size: 16),
-                  label: const Text('재생'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF378ADD),
-                    side: BorderSide(color: Colors.grey[300]!),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => downloadAudio(context, audio.transcriptId),
-                  icon: const Icon(Icons.download_outlined, size: 16),
-                  label: const Text('다운로드'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF378ADD),
-                    side: BorderSide(color: Colors.grey[300]!),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => regenerateMinutes(context, ref, audio),
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('회의록 다시 생성'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF0F6E56),
-                    side: BorderSide(color: Colors.grey[300]!),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => deleteAudio(context, ref, audio.transcriptId),
-                  icon: const Icon(Icons.delete_outline, size: 16),
-                  label: const Text('삭제'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFA32D2D),
-                    side: BorderSide(color: Colors.grey[300]!),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
   final String message;
-
-  const _EmptyState({required this.message});
+  final bool loading;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(32),
-      alignment: Alignment.center,
-      child: Text(
-        message,
-        style: TextStyle(color: Colors.grey[500], fontSize: 14),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: Column(
+        children: [
+          if (loading) ...[
+            const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(height: 10),
+          ],
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: WorkspaceColors.muted, height: 1.4),
+          ),
+          if (onRetry != null)
+            TextButton(onPressed: onRetry, child: const Text('다시 시도')),
+        ],
       ),
     );
   }

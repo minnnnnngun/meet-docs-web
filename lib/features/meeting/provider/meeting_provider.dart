@@ -1,216 +1,35 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/firebase/firebase_providers.dart';
+import '../../auth/provider/auth_provider.dart' show dataScopeProvider;
+import '../../processing/processing_provider.dart';
+import '../../todo/data/todo_repository.dart';
+import '../../todo/model/todo_entry.dart';
 import '../model/meeting_model.dart';
-import '../../../core/network/dio_client.dart';
-import '../../../core/constants/api_constants.dart';
 
-final dioProvider = Provider((ref) => DioClient().dio);
+export '../../processing/processing_provider.dart'
+    show meetingRepositoryProvider;
 
-// AsyncNotifier로 두는 이유: 이름 변경처럼 서버 응답을 기다리지 않고
-// 목록에 바로 반영하는 낙관적 업데이트를 하려면 state를 직접 쓸 수 있어야 한다
-// (일반 FutureProvider는 invalidate로만 갱신 가능해 전체 재조회가 필요함).
-class MeetingsNotifier extends AsyncNotifier<List<Meeting>> {
-  @override
-  Future<List<Meeting>> build() async {
-    final dio = ref.read(dioProvider);
-    final response = await dio.get(ApiConstants.meetings);
-    return (response.data as List).map((e) => Meeting.fromJson(e)).toList();
-  }
-
-  // 서버 응답을 기다리지 않고 목록의 제목만 즉시 교체(낙관적 업데이트)
-  void optimisticRenameTitle(int meetingId, String newTitle) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncData([
-      for (final m in current)
-        if (m.meetingId == meetingId) m.copyWith(title: newTitle) else m,
-    ]);
-  }
-
-  // 삭제한 회의를 목록에서 즉시 제거(낙관적 업데이트)
-  void optimisticRemove(int meetingId) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncData([
-      for (final m in current)
-        if (m.meetingId != meetingId) m,
-    ]);
-  }
-}
-
-final meetingsProvider = AsyncNotifierProvider<MeetingsNotifier, List<Meeting>>(
-  MeetingsNotifier.new,
+/// 회의록 목록(최근 순). Firestore 실시간 구독이라 다른 팀원 변경도 바로 반영된다.
+final meetingsProvider = StreamProvider<List<Meeting>>(
+  (ref) => ref.watch(meetingRepositoryProvider).watchAll(),
 );
 
-class MeetingDetailNotifier extends FamilyAsyncNotifier<Meeting, int> {
-  @override
-  Future<Meeting> build(int meetingId) async {
-    final dio = ref.read(dioProvider);
-    final response = await dio.get(ApiConstants.meeting(meetingId));
-    return Meeting.fromJson(response.data);
-  }
+/// 회의 하나(안건 포함).
+final meetingDetailProvider = StreamProvider.family<Meeting, String>(
+  (ref, id) => ref.watch(meetingRepositoryProvider).watch(id),
+);
 
-  void optimisticRenameTitle(String newTitle) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncData(current.copyWith(title: newTitle));
-  }
-
-  // 할 일 삭제를 목록 재조회 없이 즉시 반영.
-  // actionChecked는 actionItems보다 짧을 수 있으므로(서버가 null/빈 배열을 줄 수 있음)
-  // 지우기 전에 actionItems 길이에 맞춰 false로 채운 뒤 같은 인덱스를 제거한다.
-  void optimisticRemoveActionItem(int itemId, int index) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    final updatedAgenda = [
-      for (final a in current.agendaItems)
-        if (a.itemId == itemId)
-          a.copyWith(
-            actionItems: [...a.actionItems]..removeAt(index),
-            actionChecked: [
-              for (var i = 0; i < a.actionItems.length; i++) a.isActionChecked(i),
-            ]..removeAt(index),
-          )
-        else
-          a,
-    ];
-    state = AsyncData(current.copyWith(agendaItems: updatedAgenda));
-  }
-}
-
-final meetingDetailProvider =
-    AsyncNotifierProvider.family<MeetingDetailNotifier, Meeting, int>(
-      MeetingDetailNotifier.new,
-    );
-
-final createMeetingProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (String title, List<String> agenda, List<String> participants) async {
-    final response = await dio.post(
-      ApiConstants.meetings,
-      data: {'title': title, 'agenda': agenda, 'participants': participants},
-    );
-    return Meeting.fromJson(response.data);
-  };
+final todoRepositoryProvider = Provider<TodoRepository>((ref) {
+  // 로그인 사용자가 바뀌면 새로 만들어 이전 구독·권한 오류를 버린다.
+  ref.watch(authUidProvider.select((v) => v.valueOrNull));
+  return TodoRepository(
+    ref.watch(firestoreProvider),
+    scope: ref.watch(dataScopeProvider),
+  );
 });
 
-class AudioFilesNotifier extends AsyncNotifier<List<AudioFile>> {
-  @override
-  Future<List<AudioFile>> build() async {
-    final dio = ref.read(dioProvider);
-    final response = await dio.get(ApiConstants.audioFiles);
-    return (response.data as List).map((e) => AudioFile.fromJson(e)).toList();
-  }
-
-  void optimisticRenameAudio(int transcriptId, String newName) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncData([
-      for (final a in current)
-        if (a.transcriptId == transcriptId)
-          a.copyWith(customName: newName)
-        else
-          a,
-    ]);
-  }
-
-  // 삭제한 음성을 목록에서 즉시 제거(낙관적 업데이트)
-  void optimisticRemove(int transcriptId) {
-    final current = state.valueOrNull;
-    if (current == null) return;
-    state = AsyncData([
-      for (final a in current)
-        if (a.transcriptId != transcriptId) a,
-    ]);
-  }
-}
-
-final audioFilesProvider =
-    AsyncNotifierProvider<AudioFilesNotifier, List<AudioFile>>(
-      AudioFilesNotifier.new,
-    );
-
-final savePlatformProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (int meetingId, String platform) async {
-    final response = await dio.post(
-      ApiConstants.savePlatform(meetingId, platform),
-    );
-    return response.data;
-  };
-});
-
-final previewProvider = FutureProvider.family<Map<String, dynamic>, int>((
-  ref,
-  meetingId,
-) async {
-  final dio = ref.read(dioProvider);
-  final response = await dio.get('/api/meetings/$meetingId/preview');
-  return response.data as Map<String, dynamic>;
-});
-
-final updateRawTextProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (int meetingId, String rawText) async {
-    final response = await dio.put(
-      ApiConstants.updateRawText(meetingId),
-      data: {'raw_text': rawText},
-    );
-    return response.data;
-  };
-});
-
-// 회의 제목 수정
-final updateMeetingTitleProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (int meetingId, String title) async {
-    await dio.put(
-      ApiConstants.updateMeetingTitle(meetingId),
-      data: {'title': title},
-    );
-  };
-});
-
-// 음성 이름 수정
-final updateAudioNameProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (int transcriptId, String name) async {
-    await dio.put(
-      ApiConstants.updateAudioName(transcriptId),
-      data: {'name': name},
-    );
-  };
-});
-
-// 할 일 모아보기 — 전체 회의의 할 일/한 일 집계
-final todosProvider = FutureProvider<Map<String, dynamic>>((ref) async {
-  final dio = ref.read(dioProvider);
-  final response = await dio.get(ApiConstants.todos);
-  return response.data as Map<String, dynamic>;
-});
-
-// 회의 삭제
-final deleteMeetingProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (int meetingId) async {
-    await dio.delete(ApiConstants.deleteMeeting(meetingId));
-  };
-});
-
-// 할 일 체크 토글
-final toggleActionCheckProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (int itemId, int index, bool checked) async {
-    await dio.put(
-      ApiConstants.toggleActionCheck(itemId),
-      data: {'index': index, 'checked': checked},
-    );
-  };
-});
-
-// 할 일 삭제
-final deleteActionItemProvider = Provider((ref) {
-  final dio = ref.read(dioProvider);
-  return (int itemId, int index) async {
-    await dio.delete(ApiConstants.deleteActionItem(itemId, index));
-  };
-});
+/// 모든 회의의 할 일.
+final todosProvider = StreamProvider<List<TodoEntry>>(
+  (ref) => ref.watch(todoRepositoryProvider).watchAll(),
+);

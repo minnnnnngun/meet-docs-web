@@ -49,3 +49,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+.superpowers/
+rules-test/node_modules/
+.firebase/
+firebase-debug.log
+test_screens/out/
+build-web.zip

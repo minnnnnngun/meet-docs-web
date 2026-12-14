@@ -1,0 +1,137 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
+import 'package:meet_docs_web/features/meeting/provider/meeting_provider.dart';
+import 'package:meet_docs_web/features/meeting/view/result_screen.dart';
+import 'package:meet_docs_web/core/utils/clock_provider.dart';
+import 'package:meet_docs_web/features/processing/processing_provider.dart';
+
+Meeting _meeting(
+  MeetingStatus status, {
+  Progress? progress,
+  String? error,
+  String? rawText,
+  Duration age = Duration.zero,
+}) => Meeting(
+  rawText: rawText,
+  id: 'm1',
+  title: '주간 회의',
+  status: status,
+  progress: progress,
+  error: error,
+  createdAt: DateTime.now().subtract(age),
+  updatedAt: DateTime.now().subtract(age),
+);
+
+class _IdleProcessing extends ProcessingNotifier {
+  @override
+  Set<String> build() => const {};
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  Meeting m, {
+  Stream<DateTime>? clock,
+}) async {
+  tester.view.physicalSize = const Size(1280, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final router = GoRouter(
+    initialLocation: '/result/m1',
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => const Text('홈')),
+      GoRoute(
+        path: '/result/:id',
+        builder: (_, s) => ResultScreen(meetingId: s.pathParameters['id']!),
+      ),
+      GoRoute(path: '/detail/:id', builder: (_, _) => const Text('상세')),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        meetingDetailProvider('m1').overrideWith((ref) => Stream.value(m)),
+        processingProvider.overrideWith(_IdleProcessing.new),
+        if (clock != null) clockProvider.overrideWith((ref) => clock),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+}
+
+void main() {
+  testWidgets('받아쓰기 중이면 진행 조각 수를 보여 준다', (tester) async {
+    await _pump(
+      tester,
+      _meeting(MeetingStatus.transcribing, progress: (done: 2, total: 5)),
+    );
+    expect(find.textContaining('음성 변환 중 (2/5)'), findsOneWidget);
+  });
+
+  testWidgets('정리 중이면 AI 정리 중', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.analyzing));
+    expect(find.textContaining('AI 정리 중'), findsOneWidget);
+  });
+
+  testWidgets('완료되면 회의록 보기 버튼', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.completed));
+    expect(find.text('회의록 보기'), findsOneWidget);
+    expect(find.text('Markdown'), findsOneWidget);
+    expect(find.text('PDF'), findsOneWidget);
+  });
+
+  testWidgets('실패하면 오류 문구', (tester) async {
+    await _pump(
+      tester,
+      _meeting(MeetingStatus.failed, error: 'AI 정리 결과를 읽지 못했습니다'),
+    );
+    expect(find.textContaining('AI 정리 결과를 읽지 못했습니다'), findsOneWidget);
+  });
+
+  testWidgets('이 탭에서 처리 중이 아닌데 11분 동안 갱신이 없으면 중단 안내', (tester) async {
+    await _pump(
+      tester,
+      _meeting(MeetingStatus.transcribing, age: const Duration(minutes: 11)),
+    );
+    expect(
+      find.textContaining('처리가 중단되었습니다. 음성 파일을 다시 올려 주세요'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('화면을 보는 동안 10분이 지나면 중단 안내로 바뀐다', (tester) async {
+    final clock = StreamController<DateTime>();
+    addTearDown(clock.close);
+    await _pump(
+      tester,
+      _meeting(MeetingStatus.transcribing, age: const Duration(minutes: 9)),
+      clock: clock.stream,
+    );
+    expect(find.textContaining('처리가 중단되었습니다'), findsNothing);
+
+    clock.add(DateTime.now().add(const Duration(minutes: 2)));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('처리가 중단되었습니다'), findsOneWidget);
+  });
+
+  testWidgets('원문이 있는 채로 중단되면 원문으로 다시 정리할 수 있다', (tester) async {
+    await _pump(
+      tester,
+      _meeting(
+        MeetingStatus.analyzing,
+        rawText: '원문',
+        age: const Duration(minutes: 11),
+      ),
+    );
+    expect(find.text('원문으로 다시 정리'), findsOneWidget);
+  });
+}

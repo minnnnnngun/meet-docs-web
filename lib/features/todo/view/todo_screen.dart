@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/theme/workspace_theme.dart';
+import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/sidebar.dart';
-import '../../../core/network/error_message.dart';
 import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
+import '../model/todo_entry.dart';
 
 class TodoScreen extends ConsumerWidget {
   const TodoScreen({super.key});
@@ -13,89 +15,104 @@ class TodoScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final todosAsync = ref.watch(todosProvider);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F5),
-      body: Row(
-        children: [
-          const Sidebar(),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: todosAsync.when(
-              data: (data) => _buildBody(context, ref, data),
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text(friendlyError(e))),
+    final textTheme = Theme.of(context).textTheme;
+
+    return WorkspaceScaffold(
+      title: '할 일',
+      body: RefreshIndicator(
+        onRefresh: () async => ref.invalidate(todosProvider),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: WorkspacePage(
+            maxWidth: 960,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '할 일 모아보기',
+                  style: textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '회의별 할 일을 확인하고 완료한 항목에 표시하세요.',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: WorkspaceColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                todosAsync.when(
+                  data: _buildList,
+                  loading: () => const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: LoadingView(),
+                  ),
+                  error: (error, _) => ErrorRetryView(
+                    error: error,
+                    onRetry: () => ref.invalidate(todosProvider),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildBody(
-    BuildContext context,
-    WidgetRef ref,
-    Map<String, dynamic> data,
-  ) {
-    final totalPending = data['total_pending'] ?? 0;
-    final totalDone = data['total_done'] ?? 0;
-    final meetings = (data['meetings'] as List?)
-            ?.whereType<Map<String, dynamic>>()
-            .toList() ??
-        [];
+  Widget _buildList(List<TodoEntry> todos) {
+    final totalDone = todos.where((t) => t.checked).length;
+    final totalPending = todos.length - totalDone;
+    // 회의별로 묶는다(저장소가 최근 회의 순으로 정렬해 준다).
+    final byMeeting = <String, List<TodoEntry>>{};
+    for (final t in todos) {
+      byMeeting.putIfAbsent(t.meetingId, () => []).add(t);
+    }
 
-    return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(todosProvider),
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
           children: [
-            const Text(
-              '할 일 모아보기',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600),
+            _SummaryChip(
+              label: '할 일',
+              count: totalPending,
+              color: WorkspaceColors.primary,
+              icon: Icons.check_box_outline_blank_rounded,
             ),
-            const SizedBox(height: 4),
-            Text(
-              '모든 회의에서 정리된 할 일과 한 일',
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+            _SummaryChip(
+              label: '한 일',
+              count: totalDone,
+              color: WorkspaceColors.primaryDeep,
+              icon: Icons.check_circle_outline_rounded,
             ),
-            const SizedBox(height: 24),
-            // 요약 칩
-            Row(
-              children: [
-                _SummaryChip(
-                  label: '할 일',
-                  count: totalPending,
-                  color: const Color(0xFF378ADD),
-                  icon: Icons.check_box_outline_blank,
-                ),
-                const SizedBox(width: 12),
-                _SummaryChip(
-                  label: '한 일',
-                  count: totalDone,
-                  color: const Color(0xFF0F6E56),
-                  icon: Icons.check_circle_outline,
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
-            if (meetings.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(40),
-                child: Center(
-                  child: Text(
-                    '아직 정리된 할 일이 없어요.\n회의를 녹음하면 여기 모입니다.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.grey[500], height: 1.6),
-                  ),
-                ),
-              )
-            else
-              ...meetings.map((m) => _MeetingTodoCard(meeting: m)),
           ],
         ),
-      ),
+        const SizedBox(height: 20),
+        if (byMeeting.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.checklist_rounded,
+                    size: 32,
+                    color: WorkspaceColors.primary,
+                  ),
+                  SizedBox(height: 12),
+                  Text('아직 정리된 할 일이 없어요', textAlign: TextAlign.center),
+                ],
+              ),
+            ),
+          )
+        else
+          for (final entries in byMeeting.values)
+            _MeetingTodoCard(entries: entries),
+      ],
     );
   }
 }
@@ -115,15 +132,16 @@ class _SummaryChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey[200]!),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: WorkspaceColors.line),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 22),
+          Icon(icon, color: color, size: 20),
           const SizedBox(width: 12),
           Text(
             '$count',
@@ -134,7 +152,10 @@ class _SummaryChip extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          Text(label, style: TextStyle(fontSize: 14, color: Colors.grey[600])),
+          Text(
+            label,
+            style: TextStyle(fontSize: 14, color: WorkspaceColors.muted),
+          ),
         ],
       ),
     );
@@ -142,119 +163,75 @@ class _SummaryChip extends StatelessWidget {
 }
 
 class _MeetingTodoCard extends StatelessWidget {
-  final Map<String, dynamic> meeting;
-  const _MeetingTodoCard({required this.meeting});
+  final List<TodoEntry> entries;
+  const _MeetingTodoCard({required this.entries});
 
   @override
   Widget build(BuildContext context) {
-    final title = meeting['meeting_title'] ?? '제목 없음';
-    final meetingId = meeting['meeting_id'] as int;
-    final pending = (meeting['pending'] as List?)
-            ?.whereType<Map<String, dynamic>>()
-            .toList() ??
-        [];
-    final done = (meeting['done'] as List?)
-            ?.whereType<Map<String, dynamic>>()
-            .toList() ??
-        [];
-    final dateStr = _formatDate(meeting['created_at']);
+    final first = entries.first;
+    final d = first.meetingCreatedAt.toLocal();
+    final dateStr =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    // 안 한 일을 위에, 한 일을 아래에.
+    final sorted = [
+      ...entries.where((e) => !e.checked),
+      ...entries.where((e) => e.checked),
+    ];
 
-    return Container(
-      width: 720,
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
+    final textTheme = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 회의 제목 (클릭 시 상세)
           InkWell(
-            onTap: () => context.push('/detail/$meetingId'),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+            onTap: () => context.push('/detail/${first.meetingId}'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          first.meetingTitle.isEmpty
+                              ? '제목 없음'
+                              : first.meetingTitle,
+                          style: textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          dateStr,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: WorkspaceColors.muted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                if (dateStr.isNotEmpty)
-                  Text(
-                    dateStr,
-                    style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: WorkspaceColors.muted,
                   ),
-                const SizedBox(width: 6),
-                Icon(Icons.chevron_right, size: 18, color: Colors.grey[400]),
-              ],
+                ],
+              ),
             ),
           ),
-          if (pending.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            ...pending.map(
-              (p) => _ActionCheckRow(item: p, meetingId: meetingId),
-            ),
-          ],
-          if (done.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            ...done.map((p) => _TodoRow(item: p, done: true)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  String _formatDate(dynamic iso) {
-    if (iso is! String) return '';
-    final dt = DateTime.tryParse(iso)?.toLocal();
-    if (dt == null) return '';
-    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-  }
-}
-
-class _TodoRow extends StatelessWidget {
-  final Map<String, dynamic> item;
-  final bool done;
-  const _TodoRow({required this.item, required this.done});
-
-  @override
-  Widget build(BuildContext context) {
-    final text = item['text'] ?? '';
-    final agenda = item['agenda'] ?? '';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            done ? Icons.check_circle : Icons.check_box_outline_blank,
-            size: 18,
-            color: done ? const Color(0xFF0F6E56) : const Color(0xFF378ADD),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
+          const Divider(height: 1, color: WorkspaceColors.line),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: done ? Colors.grey[500] : Colors.black87,
-                    decoration: done ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                if (agenda.toString().isNotEmpty)
-                  Text(
-                    agenda,
-                    style: TextStyle(fontSize: 11, color: Colors.grey[400]),
+                for (final entry in sorted)
+                  _ActionCheckRow(
+                    key: ValueKey(
+                      '${entry.agendaItemId}/${entry.index}/${entry.text}',
+                    ),
+                    entry: entry,
                   ),
               ],
             ),
@@ -265,126 +242,74 @@ class _TodoRow extends StatelessWidget {
   }
 }
 
-// 체크 가능한 할 일 행 (낙관적 토글/삭제 + 서버 저장)
-class _ActionCheckRow extends ConsumerStatefulWidget {
-  final Map<String, dynamic> item;
-  final int meetingId;
-  const _ActionCheckRow({required this.item, required this.meetingId});
+// 체크 가능한 할 일 행. Firestore 실시간 구독이 화면을 갱신한다.
+class _ActionCheckRow extends ConsumerWidget {
+  final TodoEntry entry;
+  const _ActionCheckRow({super.key, required this.entry});
 
   @override
-  ConsumerState<_ActionCheckRow> createState() => _ActionCheckRowState();
-}
-
-class _ActionCheckRowState extends ConsumerState<_ActionCheckRow> {
-  late bool _checked;
-  bool _saving = false;
-  bool _deleted = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _checked = widget.item['checked'] == true;
-  }
-
-  Future<void> _toggle(bool? v) async {
-    final next = v ?? false;
-    final itemId = widget.item['item_id'];
-    final index = widget.item['index'];
-    if (itemId == null || index == null || _saving) return;
-
-    final prev = _checked;
-    setState(() {
-      _checked = next; // 낙관적 갱신
-      _saving = true;
-    });
-    try {
-      await ref.read(toggleActionCheckProvider)(itemId, index, next);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _checked = prev); // 실패 시 롤백
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('저장 실패: ${friendlyError(e)}')));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  // 필요없거나 다 한 할 일 삭제: 목록에서 즉시 숨기고 서버에 반영, 실패하면 되돌린다
-  Future<void> _delete() async {
-    final itemId = widget.item['item_id'];
-    final index = widget.item['index'];
-    if (itemId == null || index == null) return;
-
-    setState(() => _deleted = true);
-    final ok = await deleteActionItem(
-      context,
-      ref,
-      widget.meetingId,
-      itemId,
-      index,
-    );
-    if (!ok && mounted) setState(() => _deleted = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_deleted) return const SizedBox.shrink();
-
-    final text = widget.item['text'] ?? '';
-    final agenda = widget.item['agenda'] ?? '';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final checked = entry.checked;
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 24,
-            height: 24,
-            child: Checkbox(
-              value: _checked,
-              onChanged: _saving ? null : _toggle,
-              activeColor: const Color(0xFF0F6E56),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
+          Checkbox(
+            value: checked,
+            onChanged: (v) => setActionChecked(
+              context,
+              ref,
+              entry.meetingId,
+              entry.agendaItemId,
+              entry.index,
+              entry.text,
+              v ?? false,
             ),
+            semanticLabel: entry.text,
+            activeColor: WorkspaceColors.primaryDeep,
           ),
-          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    color: _checked ? Colors.grey[500] : Colors.black87,
-                    decoration:
-                        _checked ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                if (agenda.toString().isNotEmpty)
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    agenda,
-                    style: TextStyle(fontSize: 11, color: Colors.grey[400]),
+                    entry.text,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.4,
+                      color: checked
+                          ? WorkspaceColors.muted
+                          : WorkspaceColors.ink,
+                      decoration: checked ? TextDecoration.lineThrough : null,
+                    ),
                   ),
-              ],
+                  if (entry.agenda.isNotEmpty)
+                    Text(
+                      entry.agenda,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: WorkspaceColors.muted,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-          // 필요없거나 다 한 할 일 삭제
-          SizedBox(
-            width: 28,
-            height: 28,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              onPressed: _delete,
-              icon: const Icon(Icons.close, size: 16),
-              color: Colors.grey[400],
-              tooltip: '삭제',
-              splashRadius: 16,
+          IconButton(
+            onPressed: () => deleteActionItem(
+              context,
+              ref,
+              entry.meetingId,
+              entry.agendaItemId,
+              entry.index,
+              entry.text,
             ),
+            icon: const Icon(Icons.close_rounded, size: 18),
+            color: WorkspaceColors.muted,
+            tooltip: '삭제',
           ),
         ],
       ),

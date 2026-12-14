@@ -1,0 +1,70 @@
+/// 받아쓰기 지시. 조각으로 나눈 음성이면 앞 조각의 끝부분을 넘겨
+/// 화자 표기와 문맥이 이어지게 한다.
+String transcribePrompt({String? previousTail}) {
+  final buf = StringBuffer()
+    ..writeln('다음 회의 음성을 한국어로 빠짐없이 받아써 주세요.')
+    ..writeln('- 화자가 바뀌면 줄을 바꾸고 "화자1:", "화자2:"처럼 표기하세요.')
+    ..writeln('- 요약하거나 설명을 덧붙이지 말고 받아쓴 내용만 출력하세요.')
+    ..writeln('- 말이 없는 구간은 건너뛰세요.');
+  if (previousTail != null && previousTail.trim().isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('이 음성은 앞 부분에 이어집니다. 이전 부분의 마지막 내용은 다음과 같습니다.')
+      ..writeln('같은 사람에게는 같은 화자 번호를 쓰세요:')
+      ..writeln('"""')
+      ..writeln(previousTail.trim())
+      ..writeln('"""');
+  }
+  return buf.toString();
+}
+
+/// 안건 정리 지시. [sectionTitles]가 비면 기본 양식을 쓴다.
+/// [participants]가 있으면 화자 번호 대신 실제 이름으로 정리하게 한다.
+String analyzePrompt(
+  String rawText,
+  List<String> sectionTitles, {
+  List<String> participants = const [],
+}) {
+  final titles = sectionTitles
+      .map((t) => t.trim())
+      .where((t) => t.isNotEmpty && t != '기타' && t != '회의 안건')
+      .toList();
+  final buf = StringBuffer()
+    ..writeln('아래 회의 원문을 회의록 안건으로 정리해 JSON 배열로만 답하세요.')
+    ..writeln();
+  if (titles.isEmpty) {
+    buf
+      ..writeln('양식: 기본 회의록 양식(회의 안건 → 안건 1, 안건 2, 안건 3 → 기타).')
+      ..writeln('- 논의된 주요 주제를 중요한 순서로 최대 3개 골라 안건 1~3으로 만드세요.')
+      ..writeln('- 나머지 주제는 뒤에 이어 붙이면 화면에서 "기타"로 묶입니다.');
+  } else {
+    buf
+      ..writeln('양식: 다음 안건 제목을 이 순서대로 사용하세요.')
+      ..writeln('- agenda 값은 아래 제목과 정확히 같게 쓰세요.');
+    for (final (i, t) in titles.indexed) {
+      buf.writeln('  ${i + 1}. $t');
+    }
+    buf.writeln('- 어느 제목에도 맞지 않는 주제는 뒤에 이어 붙이면 화면에서 "기타"로 묶입니다.');
+  }
+  final names = participants.map((p) => p.trim()).where((p) => p.isNotEmpty);
+  if (names.isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('참석자: ${names.join(', ')}')
+      ..writeln('- 원문의 화자 번호(화자1 등)가 누구인지 대화에서 알 수 있으면 참석자 이름으로 쓰세요.')
+      ..writeln('- 알 수 없으면 화자 번호를 그대로 두세요. 이름을 추측해 붙이지 마세요.');
+  }
+  buf
+    ..writeln()
+    ..writeln('각 항목 필드: agenda(안건 제목), content(요약), discussions(논의 내용 목록),')
+    ..writeln('speakerPoints(화자별 주요 발언 목록), decision(결론, 없으면 null),')
+    ..writeln('completedItems(이미 끝낸 일 목록), actionItems(앞으로 할 일 목록).')
+    ..writeln('agenda에는 주제 이름만 쓰고 "안건 1:", "1." 같은 번호 머리말은 붙이지 마세요.')
+    ..writeln('원문에 없는 내용은 지어내지 마세요.')
+    ..writeln()
+    ..writeln('원문:')
+    ..writeln('"""')
+    ..writeln(rawText)
+    ..writeln('"""');
+  return buf.toString();
+}
