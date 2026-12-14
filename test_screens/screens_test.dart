@@ -196,6 +196,7 @@ void main() {
     (t) => shoot(t, 'template-layout-modal', '/templates', tapText: '양식 보기'),
   );
   testWidgets('detail', (t) => shoot(t, 'detail', '/detail/m1'));
+  testWidgets('edit', (t) => shoot(t, 'edit', '/edit/m1'));
   testWidgets('result', (t) => shoot(t, 'result', '/result/m2'));
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));

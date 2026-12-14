@@ -76,6 +76,12 @@ class DetailScreen extends ConsumerWidget {
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       label: const Text('이름 변경'),
                     ),
+                    if (meeting.status == MeetingStatus.completed)
+                      OutlinedButton.icon(
+                        onPressed: () => context.go('/edit/$meetingId'),
+                        icon: const Icon(Icons.edit_note, size: 18),
+                        label: const Text('회의록 수정'),
+                      ),
                     OutlinedButton.icon(
                       onPressed: () => context.push('/transcript/$meetingId'),
                       icon: const Icon(Icons.article_outlined, size: 18),

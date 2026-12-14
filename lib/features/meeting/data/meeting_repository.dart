@@ -140,6 +140,29 @@ class MeetingRepository {
     await batch.commit();
   }
 
+  /// 사람이 고친 회의록 저장. 있던 안건은 같은 id로 덮어써서 할 일 연결을
+  /// 유지하고, id가 없는 안건은 새로 만들고, 목록에서 빠진 안건은 지운다.
+  Future<void> updateAgenda(String id, List<AgendaItem> items) async {
+    final old = await _items(id).get();
+    final keep = {
+      for (final i in items)
+        if (i.id.isNotEmpty) i.id,
+    };
+    final batch = _db.batch();
+    for (final d in old.docs) {
+      if (!keep.contains(d.id)) batch.delete(d.reference);
+    }
+    for (final item in items) {
+      final ref = item.id.isEmpty ? _items(id).doc() : _items(id).doc(item.id);
+      batch.set(ref, item.toFirestore());
+    }
+    batch.update(_meetings.doc(id), {
+      'editedAt': FieldValue.serverTimestamp(),
+      ..._touch,
+    });
+    await batch.commit();
+  }
+
   Future<void> markFailed(String id, String message) =>
       _meetings.doc(id).update({
         'status': MeetingStatus.failed.name,

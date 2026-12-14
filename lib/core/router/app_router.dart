@@ -7,6 +7,7 @@ import 'auth_redirect.dart';
 import '../../features/home/view/home_screen.dart';
 import '../../features/meeting/view/result_screen.dart';
 import '../../features/meeting/view/detail_screen.dart';
+import '../../features/meeting/view/minutes_edit_screen.dart';
 import '../../features/history/view/history_screen.dart';
 import '../../features/meeting/view/transcript_screen.dart';
 import '../../features/template/view/template_screen.dart';
@@ -72,6 +73,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/detail/:meetingId',
         pageBuilder: (context, state) => _noTransition(
           DetailScreen(meetingId: state.pathParameters['meetingId']!),
+        ),
+      ),
+      GoRoute(
+        path: '/edit/:meetingId',
+        pageBuilder: (context, state) => _noTransition(
+          MinutesEditScreen(meetingId: state.pathParameters['meetingId']!),
         ),
       ),
       GoRoute(

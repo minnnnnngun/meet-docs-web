@@ -252,4 +252,21 @@ void main() {
       ),
     );
   });
+
+  test('updateAgenda: 있는 안건은 같은 id로 고치고, 새 안건은 추가, 빠진 안건은 지운다', () async {
+    final id = await seedMeeting();
+    await repo.updateAgenda(id, [
+      AgendaItem(id: 'i1', agenda: '배포 수정', order: 0, decision: '확정'),
+      AgendaItem(agenda: '새 안건', order: 1),
+    ]);
+    final docs =
+        (await db.collection('meetings/$id/agendaItems').orderBy('order').get())
+            .docs;
+    expect(docs.map((d) => d.data()['agenda']), ['배포 수정', '새 안건']);
+    expect(docs.first.id, 'i1');
+    expect(docs.first.data()['decision'], '확정');
+    expect(docs.any((d) => d.id == 'i0'), isFalse);
+    final meeting = (await db.doc('meetings/$id').get()).data()!;
+    expect(meeting['editedAt'], isNotNull);
+  });
 }
