@@ -9,15 +9,17 @@ Widget _app(Widget child, {bool reduce = false}) => MaterialApp(
   ),
 );
 
-double _progress(WidgetTester tester) => (tester
-        .widget<CustomPaint>(
-          find.descendant(
-            of: find.byType(StrikeText),
-            matching: find.byType(CustomPaint),
-          ),
-        )
-        .foregroundPainter! as StrikePainter)
-    .progress;
+double _progress(WidgetTester tester) =>
+    (tester
+                .widget<CustomPaint>(
+                  find.descendant(
+                    of: find.byType(StrikeText),
+                    matching: find.byType(CustomPaint),
+                  ),
+                )
+                .foregroundPainter!
+            as StrikePainter)
+        .progress;
 
 void main() {
   testWidgets('StrikeText: 체크하면 취소선이 왼쪽부터 그어진다', (tester) async {
@@ -61,8 +63,12 @@ void main() {
   });
 
   testWidgets('CheckPop: 체크될 때만 톡 튀었다 돌아온다', (tester) async {
-    await tester.pumpWidget(_app(const CheckPop(checked: false, child: Text('c'))));
-    await tester.pumpWidget(_app(const CheckPop(checked: true, child: Text('c'))));
+    await tester.pumpWidget(
+      _app(const CheckPop(checked: false, child: Text('c'))),
+    );
+    await tester.pumpWidget(
+      _app(const CheckPop(checked: true, child: Text('c'))),
+    );
     await tester.pump(const Duration(milliseconds: 90));
     final scale = tester
         .widget<ScaleTransition>(
@@ -75,7 +81,9 @@ void main() {
         .value;
     expect(scale, greaterThan(1));
     await tester.pumpAndSettle();
-    await tester.pumpWidget(_app(const CheckPop(checked: false, child: Text('c'))));
+    await tester.pumpWidget(
+      _app(const CheckPop(checked: false, child: Text('c'))),
+    );
     expect(tester.hasRunningAnimations, isFalse);
   });
 
@@ -134,8 +142,7 @@ void main() {
       expect(commits, [true]);
     });
 
-    testWidgets('저장이 끝나도 목록이 아직 안 바뀌었으면 다시 나타나지 않는다(깜빡임 방지)',
-        (tester) async {
+    testWidgets('저장이 끝나도 목록이 아직 안 바뀌었으면 다시 나타나지 않는다(깜빡임 방지)', (tester) async {
       final commits = <bool>[];
       await tester.pumpWidget(row(commits));
       await tester.tap(find.byType(Checkbox));
@@ -146,8 +153,7 @@ void main() {
       expect(sizeFactor(tester), 0);
     });
 
-    testWidgets('저장 후 같은 할 일이 체크된 채로 남으면(홈 목록) 다시 펼쳐진다',
-        (tester) async {
+    testWidgets('저장 후 같은 할 일이 체크된 채로 남으면(홈 목록) 다시 펼쳐진다', (tester) async {
       final commits = <bool>[];
       var checked = false;
       late StateSetter setOuter;
@@ -175,8 +181,7 @@ void main() {
       expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
     });
 
-    testWidgets('저장이 실패해 목록이 끝내 안 바뀌면 잠시 뒤 원래대로 돌아온다',
-        (tester) async {
+    testWidgets('저장이 실패해 목록이 끝내 안 바뀌면 잠시 뒤 원래대로 돌아온다', (tester) async {
       final commits = <bool>[];
       await tester.pumpWidget(row(commits));
       await tester.tap(find.byType(Checkbox));

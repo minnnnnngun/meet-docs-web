@@ -74,6 +74,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/meet-docs-icon.png
+    - assets/showcase/
     - fonts/Pretendard-OFL.txt
 
   # 한글 폰트 번들 — CanvasKit는 시스템 폰트 폴백이 불완전해

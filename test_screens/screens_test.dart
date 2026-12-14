@@ -206,6 +206,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
     }
+    // 그림(에셋)은 실제로 읽어 들여야 찍힌다.
+    await tester.runAsync(() async {
+      for (final e in find.byType(Image).evaluate()) {
+        await precacheImage((e.widget as Image).image, e);
+      }
+    });
     // 등장 애니메이션(최대 약 0.6초)이 끝난 뒤 찍는다.
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 300));
@@ -237,6 +243,10 @@ void main() {
     (t) => shoot(t, 'dark-loading-home', '/', loading: true, dark: true),
   );
   testWidgets('todos', (t) => shoot(t, 'todos', '/todos'));
+  testWidgets(
+    'dark-todos',
+    (t) => shoot(t, 'dark-todos', '/todos', dark: true),
+  );
   testWidgets('templates', (t) => shoot(t, 'templates', '/templates'));
   testWidgets(
     'template-layout-modal',

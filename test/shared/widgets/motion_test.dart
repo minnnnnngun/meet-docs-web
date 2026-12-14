@@ -21,7 +21,9 @@ double _opacity(WidgetTester tester) => tester
 
 void main() {
   testWidgets('FadeSlideIn: 처음엔 투명하고 끝나면 보인다', (tester) async {
-    await tester.pumpWidget(_app(const FadeSlideIn(index: 2, child: Text('hi'))));
+    await tester.pumpWidget(
+      _app(const FadeSlideIn(index: 2, child: Text('hi'))),
+    );
     expect(_opacity(tester), 0);
     await tester.pumpAndSettle();
     expect(_opacity(tester), 1);
@@ -49,15 +51,12 @@ void main() {
   });
 
   testWidgets('Skeleton: 동작 줄이기면 반짝임 없이 정지', (tester) async {
-    await tester.pumpWidget(
-      _app(const SkeletonRows(count: 3), reduce: true),
-    );
+    await tester.pumpWidget(_app(const SkeletonRows(count: 3), reduce: true));
     expect(find.byType(SkeletonBox), findsWidgets);
     expect(tester.hasRunningAnimations, isFalse);
   });
 
-  testWidgets('Skeleton: 기본은 반짝이고, 화면 낭독기에 불러오는 중이라고 알린다',
-      (tester) async {
+  testWidgets('Skeleton: 기본은 반짝이고, 화면 낭독기에 불러오는 중이라고 알린다', (tester) async {
     final handle = tester.ensureSemantics();
     await tester.pumpWidget(_app(const SkeletonRows(count: 2)));
     await tester.pump(const Duration(milliseconds: 100));

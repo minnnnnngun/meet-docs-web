@@ -50,8 +50,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    Color ink() =>
-        tester.widget<Text>(find.text('probe')).style!.color!;
+    Color ink() => tester.widget<Text>(find.text('probe')).style!.color!;
     expect(ink(), WorkspaceColors.ink);
     final before = ink();
 
