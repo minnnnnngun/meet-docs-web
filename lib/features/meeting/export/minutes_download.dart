@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../core/utils/web_download.dart';
@@ -53,7 +53,23 @@ Future<void> downloadMinutes(
   }
 }
 
-/// Markdown·PDF 내려받기 버튼 한 쌍.
+/// 회의록 마크다운을 클립보드에 복사한다. 노션에 붙여 넣으면 서식이 살아나고
+/// 슬랙·메신저에도 그대로 붙여 넣을 수 있다.
+Future<void> copyMinutes(BuildContext context, Meeting m) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await Clipboard.setData(ClipboardData(text: MinutesExporter.toMarkdown(m)));
+    messenger.showSnackBar(
+      const SnackBar(content: Text('회의록을 복사했습니다. 노션·슬랙에 붙여 넣으세요.')),
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text('복사 실패: ${friendlyError(e)}')),
+    );
+  }
+}
+
+/// 복사·Markdown·PDF 버튼.
 class MinutesDownloadButtons extends StatefulWidget {
   const MinutesDownloadButtons({super.key, required this.meeting});
 
@@ -90,6 +106,11 @@ class _MinutesDownloadButtonsState extends State<MinutesDownloadButtons> {
     spacing: 10,
     runSpacing: 8,
     children: [
+      OutlinedButton.icon(
+        onPressed: () => copyMinutes(context, widget.meeting),
+        icon: const Icon(Icons.copy_outlined, size: 18),
+        label: const Text('복사'),
+      ),
       _button(MinutesFormat.markdown, Icons.description_outlined, 'Markdown'),
       _button(MinutesFormat.pdf, Icons.picture_as_pdf_outlined, 'PDF'),
     ],

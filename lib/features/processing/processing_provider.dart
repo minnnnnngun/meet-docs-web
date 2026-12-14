@@ -3,9 +3,16 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/firebase/firebase_providers.dart';
-import '../auth/provider/auth_provider.dart' show dataScopeProvider;
+import '../../core/router/auth_redirect.dart';
+import '../auth/provider/auth_provider.dart'
+    show authStatusProvider, dataScopeProvider;
 import '../../core/utils/leave_guard.dart';
 import '../meeting/data/meeting_repository.dart';
+import '../glossary/glossary_repository.dart';
+import '../meeting/model/meeting_model.dart';
+import 'audio/audio_cache.dart';
+import 'ai/claude_analysis.dart';
+import 'ai/fallback_transcription.dart';
 import 'ai/firebase_ai_client.dart';
 import 'audio/platform_audio_preparer.dart';
 import 'meeting_processor.dart';
@@ -20,19 +27,39 @@ final meetingRepositoryProvider = Provider<MeetingRepository>((ref) {
   );
 });
 
-final meetingProcessorProvider = Provider<MeetingProcessor>(
-  (ref) => MeetingProcessor(
+final meetingProcessorProvider = Provider<MeetingProcessor>((ref) {
+  final ai = FirebaseAiClient();
+  final isTeam =
+      ref.watch(authStatusProvider).valueOrNull == AuthStatus.teamMember;
+  final auth = ref.watch(firebaseAuthProvider);
+  return MeetingProcessor(
     ref.watch(meetingRepositoryProvider),
     WebAudioPreparer(),
-    FirebaseAiClient(),
-  ),
-);
+    ClaudeFirstAnalysis(
+      inner: FallbackTranscription(
+        dedicated: ai.transcribeDedicated,
+        general: ai,
+      ),
+      workerUrl: claudeWorkerUrl,
+      enabled: isTeam,
+      idToken: () async => auth.currentUser?.getIdToken(),
+    ),
+  );
+});
 
 /// 이 탭에서 지금 처리 중인 회의 ID들. 화면과 따로 살아 있어서
 /// 다른 메뉴로 이동해도 처리가 계속된다.
 class ProcessingNotifier extends Notifier<Set<String>> {
   @override
-  Set<String> build() => const {};
+  Set<String> build() {
+    // 오래 남은 임시 음성(사흘 넘은 것)을 정리한다.
+    Future.microtask(() async {
+      try {
+        await ref.read(audioCacheProvider).prune(const Duration(days: 3));
+      } catch (_) {}
+    });
+    return const {};
+  }
 
   Future<void> start(
     String meetingId,
@@ -40,9 +67,13 @@ class ProcessingNotifier extends Notifier<Set<String>> {
     String fileName,
     List<String> sectionTitles, {
     List<String> participants = const [],
-  }) => _run(
-    meetingId,
-    () => ref
+  }) => _run(meetingId, () async {
+    // 실패해도 다시 올리지 않게 음성을 이 브라우저에 잠시 보관한다.
+    final cache = ref.read(audioCacheProvider);
+    try {
+      await cache.put(meetingId, bytes, fileName);
+    } catch (_) {}
+    final ok = await ref
         .read(meetingProcessorProvider)
         .processAudio(
           meetingId,
@@ -50,8 +81,29 @@ class ProcessingNotifier extends Notifier<Set<String>> {
           fileName,
           sectionTitles,
           participants: participants,
-        ),
-  );
+          terms: await _terms(),
+        );
+    if (ok) {
+      try {
+        await cache.remove(meetingId);
+      } catch (_) {}
+    }
+    ref.invalidate(hasCachedAudioProvider(meetingId));
+  });
+
+  /// 이 브라우저에 보관된 음성으로 다시 처리한다. 음성이 없으면 false.
+  Future<bool> retryWithCachedAudio(Meeting meeting) async {
+    final cached = await ref.read(audioCacheProvider).get(meeting.id);
+    if (cached == null) return false;
+    await start(
+      meeting.id,
+      cached.bytes,
+      cached.fileName,
+      meeting.sectionTitles,
+      participants: meeting.participantList,
+    );
+    return true;
+  }
 
   Future<void> reanalyze(
     String meetingId,
@@ -60,15 +112,25 @@ class ProcessingNotifier extends Notifier<Set<String>> {
     List<String> participants = const [],
   }) => _run(
     meetingId,
-    () => ref
+    () async => ref
         .read(meetingProcessorProvider)
         .reanalyze(
           meetingId,
           rawText,
           sectionTitles,
           participants: participants,
+          terms: await _terms(),
         ),
   );
+
+  /// 자주 쓰는 용어. 읽지 못해도 처리는 막지 않는다.
+  Future<List<String>> _terms() async {
+    try {
+      return await ref.read(glossaryRepositoryProvider).load();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Future<void> _run(String id, Future<void> Function() job) async {
     if (state.contains(id)) return;
@@ -85,4 +147,9 @@ class ProcessingNotifier extends Notifier<Set<String>> {
 
 final processingProvider = NotifierProvider<ProcessingNotifier, Set<String>>(
   ProcessingNotifier.new,
+);
+
+/// 이 브라우저에 다시 처리할 음성이 남아 있는지.
+final hasCachedAudioProvider = FutureProvider.autoDispose.family<bool, String>(
+  (ref, meetingId) => ref.watch(audioCacheProvider).has(meetingId),
 );

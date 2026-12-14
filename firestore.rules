@@ -5,6 +5,7 @@ service cloud.firestore {
     function isTeam() {
       return request.auth != null
         && request.auth.token.email != null
+        && request.auth.token.email_verified == true
         && request.auth.token.email.lower()
            in get(/databases/$(database)/documents/config/team).data.emails;
     }
@@ -40,6 +41,11 @@ service cloud.firestore {
       allow read, write: if isTeam();
     }
 
+    // 팀 공용 설정(자주 쓰는 용어 등).
+    match /settings/{docId} {
+      allow read, write: if isTeam();
+    }
+
     // ── 게스트 공간: 팀원이 아닌 사람은 자기 것만 본다 ──
     match /users/{uid} {
       match /meetings/{meetingId} {
@@ -55,6 +61,10 @@ service cloud.firestore {
       }
 
       match /templates/{templateId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /settings/{docId} {
         allow read, write: if isOwner(uid);
       }
 

@@ -51,7 +51,7 @@ class _LoadingViewState extends State<LoadingView> {
             SizedBox(
               width: 300,
               child: Text(
-                '서버 연결을 기다리는 중입니다. 첫 요청은 시간이 걸릴 수 있습니다.',
+                '시간이 조금 걸리고 있습니다. 인터넷 연결을 확인해 주세요.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 12,

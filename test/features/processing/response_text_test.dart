@@ -29,4 +29,10 @@ void main() {
   test('기본 모델은 서비스 중인 gemini-3.8-flash다(2.5는 종료됨)', () {
     expect(geminiModel, 'gemini-3.8-flash');
   });
+
+  test('받아쓰기는 가벼운 모델, 정리는 일반 모델(무료 한도를 모델별로 나눠 쓴다)', () {
+    expect(transcriberModel, 'gemini-3.5-flash-lite');
+    expect(geminiModel, 'gemini-3.8-flash');
+    expect(transcribeModel, 'gemini-transcribe-1');
+  });
 }

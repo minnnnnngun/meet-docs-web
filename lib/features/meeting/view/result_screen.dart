@@ -38,13 +38,22 @@ class ResultScreen extends ConsumerWidget {
                     meeting.sectionTitles,
                     participants: meeting.participantList,
                   );
+              final cached =
+                  ref.watch(hasCachedAudioProvider(meeting.id)).valueOrNull ==
+                  true;
+              void retryAudio() => ref
+                  .read(processingProvider.notifier)
+                  .retryWithCachedAudio(meeting);
               if (!runningHere && meeting.isStalled(now)) {
                 return _ErrorCard(
                   title: '처리가 중단되었습니다',
-                  message: hasRawText
+                  message: cached
+                      ? '처리가 중단되었습니다. 이 브라우저에 남아 있는 음성으로 다시 처리할 수 있습니다.'
+                      : hasRawText
                       ? '처리가 중단되었습니다. 받아쓴 원문으로 다시 정리할 수 있습니다.'
                       : '처리가 중단되었습니다. 음성 파일을 다시 올려 주세요.',
                   retryAnalyze: hasRawText ? retryAnalyze : null,
+                  retryAudio: cached ? retryAudio : null,
                 );
               }
               return switch (meeting.status) {
@@ -54,6 +63,7 @@ class ResultScreen extends ConsumerWidget {
                   title: '처리 중 오류가 발생했어요',
                   message: meeting.error ?? '처리 중 오류가 발생했습니다.',
                   retryAnalyze: hasRawText ? retryAnalyze : null,
+                  retryAudio: cached ? retryAudio : null,
                 ),
                 MeetingStatus.completed => _Result(meeting: meeting),
               };
@@ -154,11 +164,15 @@ class _ErrorCard extends StatelessWidget {
     required this.title,
     required this.message,
     this.retryAnalyze,
+    this.retryAudio,
   });
 
   final String title;
   final String message;
   final VoidCallback? retryAnalyze;
+
+  /// 이 브라우저에 보관된 음성으로 다시 처리(파일을 다시 올리지 않음).
+  final VoidCallback? retryAudio;
 
   @override
   Widget build(BuildContext context) {
@@ -180,15 +194,27 @@ class _ErrorCard extends StatelessWidget {
               spacing: 10,
               runSpacing: 8,
               children: [
+                if (retryAudio != null)
+                  FilledButton.icon(
+                    onPressed: retryAudio,
+                    icon: const Icon(Icons.replay),
+                    label: const Text('음성으로 다시 처리'),
+                  ),
                 if (retryAnalyze != null)
                   OutlinedButton(
                     onPressed: retryAnalyze,
                     child: const Text('원문으로 다시 정리'),
                   ),
-                FilledButton(
-                  onPressed: () => context.go('/'),
-                  child: const Text('다른 파일 선택'),
-                ),
+                if (retryAudio == null)
+                  FilledButton(
+                    onPressed: () => context.go('/'),
+                    child: const Text('다른 파일 선택'),
+                  )
+                else
+                  OutlinedButton(
+                    onPressed: () => context.go('/'),
+                    child: const Text('다른 파일 선택'),
+                  ),
               ],
             ),
           ],

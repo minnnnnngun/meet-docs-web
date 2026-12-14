@@ -231,4 +231,25 @@ void main() {
       expect((await db.collection('users').get()).size, 0);
     });
   });
+
+  test('지워진 회의를 보고 있으면 찾을 수 없다고 알린다', () async {
+    final db = FakeFirebaseFirestore();
+    final repo = MeetingRepository(db, () => 'member@example.com');
+    final id = await repo.create(
+      title: '회의',
+      audioFileName: 'a.mp3',
+      sectionTitles: const [],
+    );
+    await repo.delete(id);
+    await expectLater(
+      repo.watch(id),
+      emitsError(
+        isA<UserFacingException>().having(
+          (e) => e.message,
+          'message',
+          contains('찾을 수 없는 회의록'),
+        ),
+      ),
+    );
+  });
 }

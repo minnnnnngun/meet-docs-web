@@ -71,7 +71,10 @@ class Meeting {
       rawText: d['rawText'] as String?,
       participants: d['participants'] as String?,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
+      // 필드는 있는데 비어 있으면 서버 시각을 기다리는 중(방금 쓴 것) — 지금으로 본다.
+      updatedAt:
+          (d['updatedAt'] as Timestamp?)?.toDate() ??
+          (d.containsKey('updatedAt') ? DateTime.now() : null),
       agendaItems: agendaItems,
     );
   }

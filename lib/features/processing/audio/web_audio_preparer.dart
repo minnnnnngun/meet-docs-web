@@ -6,6 +6,7 @@ import 'package:web/web.dart' as web;
 
 import 'audio_preparer.dart';
 import 'chunk_plan.dart';
+import 'silence_trimmer.dart';
 import 'wav_encoder.dart';
 
 /// 브라우저 Web Audio로 큰 음성을 16kHz 모노 WAV 조각으로 나눈다.
@@ -38,7 +39,8 @@ class WebAudioPreparer implements AudioPreparer {
     final duration = buffer.duration.round();
     if (duration > maxDurationSec) throw const AudioTooLongException();
 
-    final mono = _mixToMono(buffer);
+    // 긴 무음을 잘라 보내는 음성 길이(토큰)와 조각 수를 줄인다.
+    final mono = trimSilence(_mixToMono(buffer), targetSampleRate);
     final chunks = [
       for (final (start, end) in chunkRanges(
         mono.length,

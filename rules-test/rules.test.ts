@@ -47,9 +47,9 @@ beforeEach(async () => {
 });
 
 const member = () =>
-  env.authenticatedContext('u1', { email: 'member@example.com' }).firestore();
+  env.authenticatedContext('u1', { email: 'member@example.com', email_verified: true }).firestore();
 const memberUpper = () =>
-  env.authenticatedContext('u2', { email: 'Member@Example.com' }).firestore();
+  env.authenticatedContext('u2', { email: 'Member@Example.com', email_verified: true }).firestore();
 const outsider = () =>
   env.authenticatedContext('u3', { email: 'other@example.com' }).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
@@ -162,6 +162,29 @@ describe('게스트(팀원 아님) 공간', () => {
     await assertFails(
       setDoc(doc(stranger, 'users/u3/meetings/g9'), { title: 'x' }),
     );
+  });
+
+  it('용어집: 팀원은 팀 용어집, 게스트는 자기 용어집만', async () => {
+    await assertSucceeds(
+      setDoc(doc(member(), 'settings/glossary'), { terms: ['MeetDocs'] }),
+    );
+    await assertSucceeds(getDoc(doc(member(), 'settings/glossary')));
+    await assertFails(getDoc(doc(outsider(), 'settings/glossary')));
+    await assertFails(
+      setDoc(doc(outsider(), 'settings/glossary'), { terms: ['x'] }),
+    );
+    await assertSucceeds(
+      setDoc(doc(outsider(), 'users/u3/settings/glossary'), { terms: ['x'] }),
+    );
+    await assertFails(getDoc(doc(member(), 'users/u3/settings/glossary')));
+  });
+
+  it('이메일 인증이 안 된 계정은 팀원 주소여도 팀 데이터를 못 본다', async () => {
+    const unverified = env
+      .authenticatedContext('u8', { email: 'member@example.com', email_verified: false })
+      .firestore();
+    await assertFails(getDoc(doc(unverified, 'meetings/m1')));
+    await assertFails(getDoc(doc(unverified, 'config/team')));
   });
 
   it('게스트는 팀 회의를 볼 수 없다', async () => {

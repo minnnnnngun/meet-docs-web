@@ -1,0 +1,48 @@
+import '../audio/audio_preparer.dart';
+import 'ai_client.dart';
+import 'errors.dart';
+
+/// 받아쓰기는 무료 한도가 넉넉한 전용 모델을 먼저 쓰고,
+/// 지원되지 않거나 한도에 걸리거나 빈 결과면 일반 모델로 받아쓴다.
+/// 정리(analyzeRaw)는 항상 일반 모델이 한다.
+class FallbackTranscription implements AiClient {
+  FallbackTranscription({required this.dedicated, required this.general});
+
+  final Future<String> Function(AudioChunk chunk) dedicated;
+  final AiClient general;
+
+  /// 전용 모델이 이 환경에서 동작하지 않으면 true — 이후로는 바로 일반 모델을 쓴다.
+  bool _dedicatedUnavailable = false;
+
+  @override
+  Future<String> transcribe(
+    AudioChunk chunk, {
+    String? previousTail,
+    List<String> terms = const [],
+  }) async {
+    if (!_dedicatedUnavailable) {
+      try {
+        final text = await dedicated(chunk);
+        if (text.trim().isNotEmpty) return text;
+      } on RateLimitException {
+        // 이번 조각만 일반 모델로. 다음 조각은 다시 전용 모델을 시도한다.
+      } catch (_) {
+        _dedicatedUnavailable = true;
+      }
+    }
+    return general.transcribe(chunk, previousTail: previousTail, terms: terms);
+  }
+
+  @override
+  Future<String> analyzeRaw(
+    String rawText,
+    List<String> sectionTitles, {
+    List<String> participants = const [],
+    List<String> terms = const [],
+  }) => general.analyzeRaw(
+    rawText,
+    sectionTitles,
+    participants: participants,
+    terms: terms,
+  );
+}

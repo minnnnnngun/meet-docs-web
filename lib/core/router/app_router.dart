@@ -34,8 +34,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/',
     refreshListenable: refresh,
-    redirect: (context, state) =>
-        authRedirect(refresh.value, state.matchedLocation),
+    redirect: (context, state) => authRedirect(refresh.value, state.uri),
     routes: [
       GoRoute(
         path: loginPath,

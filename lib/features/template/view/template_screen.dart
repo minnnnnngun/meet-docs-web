@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/app_modal.dart';
+import '../../glossary/glossary_card.dart';
 import '../model/template_model.dart';
 import 'minutes_layout_preview.dart';
 import '../provider/template_provider.dart';
@@ -42,6 +43,8 @@ class TemplateScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 24),
               const _DefaultTemplateCard(),
+              const SizedBox(height: 16),
+              const GlossaryCard(),
               const SizedBox(height: 28),
               OverflowBar(
                 alignment: MainAxisAlignment.spaceBetween,

@@ -8,12 +8,20 @@ import '../../../core/theme/workspace_theme.dart';
 import '../../meeting/meeting_actions.dart';
 import '../../meeting/model/meeting_model.dart';
 import '../../meeting/provider/meeting_provider.dart';
+import '../meeting_search.dart';
 
-class HistoryScreen extends ConsumerWidget {
+class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
     final meetingsAsync = ref.watch(meetingsProvider);
     final textTheme = Theme.of(context).textTheme;
 
@@ -38,7 +46,15 @@ class HistoryScreen extends ConsumerWidget {
                   color: WorkspaceColors.muted,
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 20),
+              TextField(
+                onChanged: (v) => setState(() => _query = v),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: '제목, 참석자, 날짜, 회의 내용으로 검색',
+                ),
+              ),
+              const SizedBox(height: 20),
               meetingsAsync.when(
                 data: (meetings) => meetings.isEmpty
                     ? Card(
@@ -63,13 +79,7 @@ class HistoryScreen extends ConsumerWidget {
                           ),
                         ),
                       )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final meeting in meetings)
-                            _MeetingCard(meeting: meeting),
-                        ],
-                      ),
+                    : _Results(meetings: filterMeetings(meetings, _query)),
                 loading: () => const Padding(
                   padding: EdgeInsets.all(32),
                   child: LoadingView(),
@@ -83,6 +93,30 @@ class HistoryScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _Results extends StatelessWidget {
+  const _Results({required this.meetings});
+
+  final List<Meeting> meetings;
+
+  @override
+  Widget build(BuildContext context) {
+    if (meetings.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(32),
+        child: Text(
+          '검색 결과가 없습니다.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: WorkspaceColors.muted),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final m in meetings) _MeetingCard(meeting: m)],
     );
   }
 }

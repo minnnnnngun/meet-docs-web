@@ -4,23 +4,37 @@ import '../audio/audio_preparer.dart';
 import 'ai_client.dart';
 import 'errors.dart';
 import 'prompts.dart';
+import 'quota.dart';
 
 const geminiModel = String.fromEnvironment(
   'GEMINI_MODEL',
   defaultValue: 'gemini-3.8-flash',
 );
 
+/// 받아쓰기(전용 모델이 안 될 때)용 가벼운 모델. 무료 한도는 모델별이라
+/// 정리 모델(geminiModel)과 한도를 나눠 쓴다.
+const transcriberModel = String.fromEnvironment(
+  'TRANSCRIBER_MODEL',
+  defaultValue: 'gemini-3.5-flash-lite',
+);
+
+/// 받아쓰기 전용 모델(무료 한도가 일반 모델보다 넉넉하다). 지원되지 않으면
+/// FallbackTranscription이 일반 모델로 바꾼다.
+const transcribeModel = String.fromEnvironment(
+  'TRANSCRIBE_MODEL',
+  defaultValue: 'gemini-transcribe-1',
+);
+
 /// Firebase AI Logic(Gemini Developer API). 키는 Firebase가 관리한다.
 class FirebaseAiClient implements AiClient {
   FirebaseAiClient()
+    // 받아쓰기: 생각(thinking) 수준은 모델마다 받는 값이 달라 기본값을 쓴다.
     : _transcriber = FirebaseAI.googleAI().generativeModel(
-        model: geminiModel,
-        // 받아쓰기는 생각(thinking) 토큰이 필요 없고 출력 한도만 깎는다.
-        generationConfig: GenerationConfig(
-          thinkingConfig: ThinkingConfig.withThinkingLevel(
-            ThinkingLevel.low, // 3.8-flash는 MINIMAL을 받지 않는다
-          ),
-        ),
+        model: transcriberModel,
+      ),
+      // 전용 모델은 지시문·생각 설정을 받지 않으므로 음성만 보낸다.
+      _dedicated = FirebaseAI.googleAI().generativeModel(
+        model: transcribeModel,
       ),
       _analyzer = FirebaseAI.googleAI().generativeModel(
         model: geminiModel,
@@ -31,6 +45,7 @@ class FirebaseAiClient implements AiClient {
       );
 
   final GenerativeModel _transcriber;
+  final GenerativeModel _dedicated;
   final GenerativeModel _analyzer;
 
   static final _strings = Schema.array(items: Schema.string());
@@ -50,36 +65,46 @@ class FirebaseAiClient implements AiClient {
   );
 
   @override
-  Future<String> transcribe(AudioChunk chunk, {String? previousTail}) =>
-      _call(_transcriber, [
-        Content.multi([
-          TextPart(transcribePrompt(previousTail: previousTail)),
-          InlineDataPart(chunk.mimeType, chunk.bytes),
-        ]),
-      ]);
+  Future<String> transcribe(
+    AudioChunk chunk, {
+    String? previousTail,
+    List<String> terms = const [],
+  }) => _call(_transcriber, [
+    Content.multi([
+      TextPart(transcribePrompt(previousTail: previousTail, terms: terms)),
+      InlineDataPart(chunk.mimeType, chunk.bytes),
+    ]),
+  ]);
+
+  /// 전용 모델로 받아쓰기(화자 표기 없이 받아쓴 글만 나온다).
+  Future<String> transcribeDedicated(AudioChunk chunk) => _call(_dedicated, [
+    Content.multi([InlineDataPart(chunk.mimeType, chunk.bytes)]),
+  ]);
 
   @override
   Future<String> analyzeRaw(
     String rawText,
     List<String> sectionTitles, {
     List<String> participants = const [],
+    List<String> terms = const [],
   }) => _call(_analyzer, [
     Content.text(
-      analyzePrompt(rawText, sectionTitles, participants: participants),
+      analyzePrompt(
+        rawText,
+        sectionTitles,
+        participants: participants,
+        terms: terms,
+      ),
     ),
   ]);
 
   Future<String> _call(GenerativeModel model, List<Content> prompt) async {
     try {
       return responseText(await model.generateContent(prompt));
-    } on QuotaExceeded {
-      throw const RateLimitException();
+    } on QuotaExceeded catch (e) {
+      throw rateLimitFromMessage(e.message) ?? const RateLimitException();
     } on FirebaseAIException catch (e) {
-      if (e.message.contains('429') ||
-          e.message.toLowerCase().contains('resource_exhausted')) {
-        throw const RateLimitException();
-      }
-      rethrow;
+      throw rateLimitFromMessage(e.message) ?? e;
     }
   }
 }

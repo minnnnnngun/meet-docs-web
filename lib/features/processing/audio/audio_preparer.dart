@@ -9,7 +9,7 @@ const inlineMaxDurationSec = 600;
 
 /// 디코딩해 자를 때의 표본화율과 조각 길이.
 const targetSampleRate = 16000;
-const chunkSeconds = 300;
+const chunkSeconds = 420;
 
 /// 브라우저 메모리 보호를 위한 최대 길이(초).
 const maxDurationSec = 7200;

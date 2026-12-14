@@ -36,6 +36,7 @@ Future<void> _pump(
   WidgetTester tester,
   Meeting m, {
   Stream<DateTime>? clock,
+  bool cachedAudio = false,
 }) async {
   tester.view.physicalSize = const Size(1280, 900);
   tester.view.devicePixelRatio = 1;
@@ -58,6 +59,7 @@ Future<void> _pump(
       overrides: [
         meetingDetailProvider('m1').overrideWith((ref) => Stream.value(m)),
         processingProvider.overrideWith(_IdleProcessing.new),
+        hasCachedAudioProvider('m1').overrideWith((ref) async => cachedAudio),
         if (clock != null) clockProvider.overrideWith((ref) => clock),
       ],
       child: MaterialApp.router(routerConfig: router),
@@ -133,5 +135,21 @@ void main() {
       ),
     );
     expect(find.text('원문으로 다시 정리'), findsOneWidget);
+  });
+
+  testWidgets('이 브라우저에 음성이 남아 있으면 다시 올리지 않고 재처리할 수 있다', (tester) async {
+    await _pump(
+      tester,
+      _meeting(MeetingStatus.failed, error: '오류'),
+      cachedAudio: true,
+    );
+    await tester.pump();
+    expect(find.text('음성으로 다시 처리'), findsOneWidget);
+  });
+
+  testWidgets('음성이 없으면 재처리 버튼이 없다', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.failed, error: '오류'));
+    await tester.pump();
+    expect(find.text('음성으로 다시 처리'), findsNothing);
   });
 }

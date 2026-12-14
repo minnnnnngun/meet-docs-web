@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meet_docs_web/features/meeting/export/minutes_download.dart';
 import 'package:meet_docs_web/features/meeting/export/minutes_exporter.dart';
@@ -33,5 +35,27 @@ void main() {
   test('Word 파일: .docx 이름', () async {
     final f = await buildMinutesFile(meeting, MinutesFormat.docx);
     expect(f.name, '주간_회의.docx');
+  });
+
+  testWidgets('복사 버튼은 회의록 마크다운을 클립보드에 넣고 알려 준다', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MinutesDownloadButtons(meeting: meeting)),
+      ),
+    );
+    await tester.tap(find.text('복사'));
+    await tester.pump();
+    expect(copied, MinutesExporter.toMarkdown(meeting));
+    expect(find.textContaining('복사했습니다'), findsOneWidget);
   });
 }

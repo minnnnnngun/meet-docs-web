@@ -35,4 +35,15 @@ void main() {
   test('안건 제목에 번호 머리말을 붙이지 말라고 지시한다', () {
     expect(analyzePrompt('원문', const []), contains('"안건 1:"'));
   });
+
+  test('자주 쓰는 용어를 받아쓰기·정리 지시에 넣는다', () {
+    const terms = ['MeetDocs', '구즉'];
+    expect(
+      transcribePrompt(terms: terms),
+      allOf(contains('MeetDocs'), contains('구즉')),
+    );
+    expect(analyzePrompt('원문', const [], terms: terms), contains('MeetDocs'));
+    expect(transcribePrompt(), isNot(contains('용어')));
+    expect(analyzePrompt('원문', const []), isNot(contains('용어')));
+  });
 }

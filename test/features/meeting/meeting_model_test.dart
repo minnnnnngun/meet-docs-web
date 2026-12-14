@@ -183,4 +183,17 @@ void main() {
       expect(cleanAgendaTitle('3D 프린터 구매'), '3D 프린터 구매');
     });
   });
+
+  test('서버 시각을 기다리는 중인 updatedAt은 지금으로 본다(중단됨 깜빡임 방지)', () async {
+    final db = FakeFirebaseFirestore();
+    final ref = db.collection('meetings').doc('m1');
+    await ref.set({
+      'title': '긴 회의',
+      'status': 'transcribing',
+      'createdAt': DateTime(2026, 1, 1),
+      'updatedAt': null,
+    });
+    final m = Meeting.fromFirestore(await ref.get());
+    expect(m.isStalled(DateTime.now()), isFalse);
+  });
 }

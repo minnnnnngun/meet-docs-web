@@ -37,10 +37,16 @@ class MeetingRepository {
   Stream<Meeting> watch(String id) => combineLatest2(
     _meetings.doc(id).snapshots(),
     _items(id).orderBy('order').snapshots(),
-    (doc, items) => Meeting.fromFirestore(
-      doc,
-      agendaItems: items.docs.map(AgendaItem.fromFirestore).toList(),
-    ),
+    (doc, items) {
+      // 다른 팀원이 지웠거나 잘못된 주소.
+      if (!doc.exists) {
+        throw const UserFacingException('삭제되었거나 찾을 수 없는 회의록입니다.');
+      }
+      return Meeting.fromFirestore(
+        doc,
+        agendaItems: items.docs.map(AgendaItem.fromFirestore).toList(),
+      );
+    },
   );
 
   Future<String> create({
@@ -98,6 +104,7 @@ class MeetingRepository {
   }) => _meetings.doc(id).update({
     'status': MeetingStatus.transcribing.name,
     'progress': {'done': done, 'total': total},
+    'error': FieldValue.delete(),
     ..._touch,
   });
 

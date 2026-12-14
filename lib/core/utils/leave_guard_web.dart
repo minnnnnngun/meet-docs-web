@@ -9,7 +9,8 @@ void setLeaveGuard(bool enabled) {
   if (enabled && _handler == null) {
     _handler = ((web.Event e) {
       e.preventDefault();
-      (e as web.BeforeUnloadEvent).returnValue = '';
+      // 예전 Chrome·Safari는 값이 비어 있으면 확인 창을 띄우지 않는다.
+      (e as web.BeforeUnloadEvent).returnValue = '처리 중인 회의가 있습니다.';
     }).toJS;
     web.window.addEventListener('beforeunload', _handler);
   } else if (!enabled && _handler != null) {

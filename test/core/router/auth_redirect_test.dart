@@ -1,36 +1,51 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meet_docs_web/core/router/auth_redirect.dart';
 
+String? go(AuthStatus s, String location) =>
+    authRedirect(s, Uri.parse(location));
+
 void main() {
   group('authRedirect', () {
-    test('signedOut이면 /history → /login', () {
-      expect(authRedirect(AuthStatus.signedOut, '/history'), '/login');
+    test('로그아웃 상태면 로그인으로, 원래 가려던 곳을 기억한다', () {
+      expect(go(AuthStatus.signedOut, '/history'), '/login?from=%2Fhistory');
+      expect(go(AuthStatus.signedOut, '/'), '/login');
     });
 
-    test('signedOut이 이미 /login에 있으면 그대로', () {
-      expect(authRedirect(AuthStatus.signedOut, '/login'), isNull);
+    test('로그인 화면은 그대로', () {
+      expect(go(AuthStatus.signedOut, '/login'), isNull);
+      expect(go(AuthStatus.signedOut, '/login?from=%2Fhistory'), isNull);
     });
 
-    test('게스트(팀원 아님)도 앱을 쓸 수 있다', () {
-      expect(authRedirect(AuthStatus.guest, '/'), isNull);
-      expect(authRedirect(AuthStatus.guest, '/login'), '/');
+    test('로그인하면 기억해 둔 곳으로 돌아간다', () {
+      expect(
+        go(AuthStatus.teamMember, '/login?from=%2Fdetail%2Fabc'),
+        '/detail/abc',
+      );
+      expect(go(AuthStatus.guest, '/login?from=%2Fhistory'), '/history');
+      expect(go(AuthStatus.guest, '/login'), '/');
     });
 
-    test('teamMember가 /login에 있으면 / 로', () {
-      expect(authRedirect(AuthStatus.teamMember, '/login'), '/');
+    test('외부 주소나 로그인 화면으로는 돌려보내지 않는다', () {
+      expect(
+        go(AuthStatus.teamMember, '/login?from=https%3A%2F%2Fevil.com'),
+        '/',
+      );
+      expect(go(AuthStatus.teamMember, '/login?from=%2F%2Fevil.com'), '/');
+      expect(go(AuthStatus.teamMember, '/login?from=%2Flogin'), '/');
     });
 
-    test('teamMember가 /detail/abc에 있으면 그대로', () {
-      expect(authRedirect(AuthStatus.teamMember, '/detail/abc'), isNull);
+    test('로그인 상태에서 다른 화면은 그대로', () {
+      expect(go(AuthStatus.teamMember, '/detail/abc'), isNull);
+      expect(go(AuthStatus.guest, '/'), isNull);
     });
 
-    test('loading이면 그대로', () {
-      expect(authRedirect(AuthStatus.loading, '/history'), isNull);
+    test('확인 중에는 움직이지 않는다', () {
+      expect(go(AuthStatus.loading, '/history'), isNull);
     });
 
-    test('확인 중 오류(error)면 /login에서 다시 시도하게 한다', () {
-      expect(authRedirect(AuthStatus.error, '/history'), '/login');
-      expect(authRedirect(AuthStatus.error, '/login'), isNull);
+    test('팀원 확인에 실패하면 로그인 화면(다시 시도)', () {
+      expect(go(AuthStatus.error, '/history'), '/login?from=%2Fhistory');
+      expect(go(AuthStatus.error, '/login'), isNull);
     });
   });
 }

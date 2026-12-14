@@ -6,16 +6,32 @@ enum AuthStatus { loading, signedOut, guest, teamMember, error }
 const loginPath = '/login';
 
 /// GoRouter redirect 규칙. 이동할 경로를, 그대로면 null을 돌려준다.
-String? authRedirect(AuthStatus status, String location) {
-  final onLogin = location == loginPath;
+/// 로그인이 필요하면 가려던 곳을 `from`에 담아 두고, 로그인 뒤 그리로 돌려보낸다.
+String? authRedirect(AuthStatus status, Uri uri) {
+  final onLogin = uri.path == loginPath;
   switch (status) {
     case AuthStatus.loading:
       return null;
     case AuthStatus.signedOut:
     case AuthStatus.error:
-      return onLogin ? null : loginPath;
+      if (onLogin) return null;
+      final target = uri.toString();
+      return target == '/' || target.isEmpty
+          ? loginPath
+          : Uri(path: loginPath, queryParameters: {'from': target}).toString();
     case AuthStatus.guest:
     case AuthStatus.teamMember:
-      return onLogin ? '/' : null;
+      return onLogin ? _safeReturn(uri.queryParameters['from']) : null;
   }
+}
+
+/// 이 사이트 안의 경로만 허용한다(외부 주소·로그인 화면 제외).
+String _safeReturn(String? from) {
+  if (from == null ||
+      !from.startsWith('/') ||
+      from.startsWith('//') ||
+      Uri.tryParse(from)?.path == loginPath) {
+    return '/';
+  }
+  return from;
 }

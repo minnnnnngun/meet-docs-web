@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../recording/recording_dialog.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../core/utils/web_file_picker.dart';
 import '../../../shared/widgets/sidebar.dart';
@@ -106,19 +107,33 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
   bool _busy = false;
   String _status = '';
 
+  /// 파일 선택.
+  Future<PickedFile?> _pickAudio() => pickFile(allowedAudioExtensions);
+
+  /// 사이트에서 바로 녹음.
+  Future<PickedFile?> _recordAudio() async {
+    final audio = await showRecordingDialog(context);
+    if (audio == null) return null;
+    return PickedFile(
+      audio.bytes,
+      recordingFileName(DateTime.now(), audio.extension),
+    );
+  }
+
   Future<void> _pickAndUpload(
     String templateName,
     List<String> sections,
-    List<String> participants,
-  ) async {
+    List<String> participants, {
+    bool record = false,
+  }) async {
     if (_busy) return;
     final selectedTemplateId = _templateId.isEmpty ? null : _templateId;
     setState(() {
       _busy = true;
-      _status = '음성 파일 선택 중';
+      _status = record ? '녹음 중' : '음성 파일 선택 중';
     });
     try {
-      final picked = await pickFile(allowedAudioExtensions);
+      final picked = await (record ? _recordAudio() : _pickAudio());
       if (picked == null || !mounted) return;
 
       final invalid = validateAudioFile(picked.name, picked.bytes.length);
@@ -265,6 +280,19 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
                     ),
               icon: const Icon(Icons.folder_open_rounded),
               label: const Text('파일 선택'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy || selectedName == null
+                  ? null
+                  : () => _pickAndUpload(
+                      selectedName,
+                      selectedSections,
+                      selectedParticipants,
+                      record: true,
+                    ),
+              icon: const Icon(Icons.mic_rounded),
+              label: const Text('지금 녹음하기'),
             ),
             const SizedBox(height: 8),
             Semantics(

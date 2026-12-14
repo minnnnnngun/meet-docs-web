@@ -14,7 +14,12 @@ Stream<R> combineLatest2<A, B, R>(
   var hasA = false, hasB = false;
 
   void emit() {
-    if (hasA && hasB) controller.add(combine(lastA as A, lastB as B));
+    if (!hasA || !hasB) return;
+    try {
+      controller.add(combine(lastA as A, lastB as B));
+    } catch (e, st) {
+      controller.addError(e, st);
+    }
   }
 
   controller = StreamController<R>(

@@ -6,9 +6,11 @@ class UserFacingException implements Exception {
   String toString() => message;
 }
 
-/// Gemini 사용 한도 초과(무료 등급 분당·일일 한도).
+/// Gemini 사용 한도 초과. [daily]면 하루 한도(초기화까지 기다려야 함),
+/// 아니면 분당 한도(잠시 뒤 다시 하면 됨).
 class RateLimitException implements Exception {
-  const RateLimitException();
+  const RateLimitException({this.daily = false});
+  final bool daily;
   @override
   String toString() => 'AI 사용 한도를 넘었습니다';
 }

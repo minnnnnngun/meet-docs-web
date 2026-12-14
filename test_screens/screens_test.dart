@@ -158,12 +158,16 @@ void main() {
       ),
     );
     for (var i = 0; i < 5; i++) {
-      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: 20)));
+      await tester.runAsync(
+        () => Future<void>.delayed(Duration(milliseconds: 20)),
+      );
       await tester.pump();
     }
     router.go(location);
     for (var i = 0; i < 5; i++) {
-      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: 20)));
+      await tester.runAsync(
+        () => Future<void>.delayed(Duration(milliseconds: 20)),
+      );
       await tester.pump();
     }
     if (tapText != null) {
@@ -180,7 +184,10 @@ void main() {
 
   testWidgets('home', (t) => shoot(t, 'home', '/'));
   testWidgets('home-guest', (t) => shoot(t, 'home-guest', '/', guest: true));
-  testWidgets('home-mobile', (t) => shoot(t, 'home-mobile', '/', size: const Size(390, 844)));
+  testWidgets(
+    'home-mobile',
+    (t) => shoot(t, 'home-mobile', '/', size: const Size(390, 844)),
+  );
   testWidgets('history', (t) => shoot(t, 'history', '/history'));
   testWidgets('todos', (t) => shoot(t, 'todos', '/todos'));
   testWidgets('templates', (t) => shoot(t, 'templates', '/templates'));
@@ -192,4 +199,8 @@ void main() {
   testWidgets('result', (t) => shoot(t, 'result', '/result/m2'));
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
+  testWidgets(
+    'home-record',
+    (t) => shoot(t, 'home-record', '/', tapText: '지금 녹음하기'),
+  );
 }

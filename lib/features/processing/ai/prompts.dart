@@ -1,11 +1,20 @@
 /// 받아쓰기 지시. 조각으로 나눈 음성이면 앞 조각의 끝부분을 넘겨
 /// 화자 표기와 문맥이 이어지게 한다.
-String transcribePrompt({String? previousTail}) {
+/// 자주 쓰는 용어 안내 문단(없으면 빈 문자열).
+String _termsBlock(List<String> terms) {
+  final list = terms.map((t) => t.trim()).where((t) => t.isNotEmpty).toList();
+  if (list.isEmpty) return '';
+  return '\n자주 쓰는 용어(사람·프로젝트 이름 등). 발음이 비슷하면 이 표기를 쓰세요: '
+      '${list.join(', ')}\n';
+}
+
+String transcribePrompt({String? previousTail, List<String> terms = const []}) {
   final buf = StringBuffer()
     ..writeln('다음 회의 음성을 한국어로 빠짐없이 받아써 주세요.')
     ..writeln('- 화자가 바뀌면 줄을 바꾸고 "화자1:", "화자2:"처럼 표기하세요.')
     ..writeln('- 요약하거나 설명을 덧붙이지 말고 받아쓴 내용만 출력하세요.')
-    ..writeln('- 말이 없는 구간은 건너뛰세요.');
+    ..writeln('- 말이 없는 구간은 건너뛰세요.')
+    ..write(_termsBlock(terms));
   if (previousTail != null && previousTail.trim().isNotEmpty) {
     buf
       ..writeln()
@@ -24,6 +33,7 @@ String analyzePrompt(
   String rawText,
   List<String> sectionTitles, {
   List<String> participants = const [],
+  List<String> terms = const [],
 }) {
   final titles = sectionTitles
       .map((t) => t.trim())
@@ -54,6 +64,7 @@ String analyzePrompt(
       ..writeln('- 원문의 화자 번호(화자1 등)가 누구인지 대화에서 알 수 있으면 참석자 이름으로 쓰세요.')
       ..writeln('- 알 수 없으면 화자 번호를 그대로 두세요. 이름을 추측해 붙이지 마세요.');
   }
+  buf.write(_termsBlock(terms));
   buf
     ..writeln()
     ..writeln('각 항목 필드: agenda(안건 제목), content(요약), discussions(논의 내용 목록),')

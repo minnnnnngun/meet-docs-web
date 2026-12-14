@@ -1,0 +1,11 @@
+name = "meetdocs-claude"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+FIREBASE_PROJECT_ID = "meetdocs-team-1212"
+ALLOWED_ORIGINS = "https://meetdocs-team-1212.web.app,https://meetdocs-team-1212.firebaseapp.com"
+CLAUDE_MODEL = "claude-opus-5-5"
+
+# ANTHROPIC_API_KEY 는 코드에 두지 않는다: `npx wrangler secret put ANTHROPIC_API_KEY`

@@ -1,12 +1,16 @@
 import 'dart:typed_data';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meet_docs_web/features/meeting/data/meeting_repository.dart';
 import 'package:meet_docs_web/features/processing/ai/ai_client.dart';
 import 'package:meet_docs_web/features/processing/ai/errors.dart';
 import 'package:meet_docs_web/features/processing/audio/audio_preparer.dart';
+import 'package:meet_docs_web/features/glossary/glossary_repository.dart';
+import 'package:meet_docs_web/features/processing/audio/audio_cache.dart';
 import 'package:meet_docs_web/features/processing/meeting_processor.dart';
+import 'package:meet_docs_web/features/processing/processing_provider.dart';
 
 class FakePreparer implements AudioPreparer {
   FakePreparer(this.result, {this.error});
@@ -26,12 +30,19 @@ class FakeAi implements AiClient {
   final List<Object> transcribeFailures = [];
   final List<String?> tails = [];
   List<String>? lastParticipants;
+  List<String>? lastTranscribeTerms;
+  List<String>? lastAnalyzeTerms;
   int transcribeCalls = 0;
   final Map<Uint8List, int> _index = {};
 
   @override
-  Future<String> transcribe(AudioChunk chunk, {String? previousTail}) async {
+  Future<String> transcribe(
+    AudioChunk chunk, {
+    String? previousTail,
+    List<String> terms = const [],
+  }) async {
     transcribeCalls++;
+    lastTranscribeTerms = terms;
     if (transcribeFailures.isNotEmpty) throw transcribeFailures.removeAt(0);
     tails.add(previousTail);
     return 'T${_index[chunk.bytes]}';
@@ -42,8 +53,10 @@ class FakeAi implements AiClient {
     String rawText,
     List<String> sectionTitles, {
     List<String> participants = const [],
+    List<String> terms = const [],
   }) async {
     lastParticipants = participants;
+    lastAnalyzeTerms = terms;
     return analysis;
   }
 }
@@ -96,6 +109,7 @@ void main() {
         FakePreparer(audio, error: prepareError),
         ai,
         retryDelay: Duration.zero,
+        rateLimitDelay: Duration.zero,
       );
 
   test('조각 3개: 진행률을 갱신하고 원문을 이어 붙인 뒤 완료한다', () async {
@@ -149,7 +163,7 @@ void main() {
     expect(ai.transcribeCalls, 3);
   });
 
-  test('한도 초과가 두 번 연속이면 사용 한도 문구로 실패한다', () async {
+  test('분당 한도가 두 번 연속이면 1분 뒤 다시 하라는 문구로 실패한다', () async {
     final id = await newMeeting();
     ai.transcribeFailures
       ..add(const RateLimitException())
@@ -160,7 +174,25 @@ void main() {
 
     final d = await meeting(id);
     expect(d['status'], 'failed');
-    expect(d['error'], 'AI 사용 한도를 넘었습니다. 잠시 후 다시 시도해 주세요');
+    expect(d['error'], contains('1분'));
+  });
+
+  test('하루 한도면 다시 시도하지 않고 초기화 시각을 알려 준다', () async {
+    final id = await newMeeting();
+    ai.transcribeFailures.add(const RateLimitException(daily: true));
+    await MeetingProcessor(
+      repo,
+      FakePreparer(chunks(2)),
+      ai,
+      retryDelay: Duration.zero,
+      rateLimitDelay: Duration.zero,
+      now: () => DateTime.utc(2026, 12, 14, 7, 50),
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+
+    final d = await meeting(id);
+    expect(d['status'], 'failed');
+    expect(d['error'], contains('오후 5시'));
+    expect(ai.transcribeCalls, 1);
   });
 
   test('정리 결과를 읽지 못하면 실패하되 원문은 남긴다', () async {
@@ -243,6 +275,95 @@ void main() {
     ).reanalyze(id, '원문', const [], participants: const ['김철수']);
     expect(ai.lastParticipants, ['김철수']);
   });
+
+  test('자주 쓰는 용어를 받아쓰기와 정리에 넘긴다', () async {
+    final id = await newMeeting();
+    await processor(chunks(1)).processAudio(
+      id,
+      Uint8List(1),
+      'a.mp3',
+      const [],
+      terms: const ['MeetDocs'],
+    );
+    expect(ai.lastTranscribeTerms, ['MeetDocs']);
+    expect(ai.lastAnalyzeTerms, ['MeetDocs']);
+
+    await processor(
+      chunks(1),
+    ).reanalyze(id, '원문', const [], terms: const ['구즉']);
+    expect(ai.lastAnalyzeTerms, ['구즉']);
+  });
+
+  test('processAudio는 성공하면 true, 실패하면 false를 돌려준다', () async {
+    final ok = await processor(
+      chunks(1),
+    ).processAudio(await newMeeting(), Uint8List(1), 'a.mp3', const []);
+    expect(ok, isTrue);
+    final failed = await processor(
+      chunks(1),
+      prepareError: Exception('x'),
+    ).processAudio(await newMeeting(), Uint8List(1), 'a.mp3', const []);
+    expect(failed, isFalse);
+  });
+
+  group('음성 임시 보관(다시 올리지 않고 재시도)', () {
+    late MemoryAudioCache cache;
+    late ProviderContainer container;
+
+    ProviderContainer make(MeetingProcessor p) {
+      final c = ProviderContainer(
+        overrides: [
+          meetingProcessorProvider.overrideWithValue(p),
+          audioCacheProvider.overrideWithValue(cache),
+          glossaryRepositoryProvider.overrideWithValue(GlossaryRepository(db)),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    setUp(() => cache = MemoryAudioCache());
+
+    test('성공하면 보관한 음성을 지운다', () async {
+      final id = await newMeeting();
+      container = make(processor(chunks(1)));
+      await container
+          .read(processingProvider.notifier)
+          .start(id, Uint8List.fromList([7]), 'a.mp3', const []);
+      expect(await cache.get(id), isNull);
+    });
+
+    test('실패하면 음성을 남겨 두고, 그 음성으로 다시 처리할 수 있다', () async {
+      final id = await newMeeting();
+      ai.transcribeFailures
+        ..add(Exception('1'))
+        ..add(Exception('2'));
+      container = make(processor(chunks(1)));
+      final notifier = container.read(processingProvider.notifier);
+      await notifier.start(id, Uint8List.fromList([7]), 'a.mp3', const []);
+      expect((await meeting(id))['status'], 'failed');
+      expect((await cache.get(id))?.fileName, 'a.mp3');
+
+      final m = await repo.watch(id).first;
+      expect(await notifier.retryWithCachedAudio(m), isTrue);
+      final d = await meeting(id);
+      expect(d['status'], 'completed');
+      expect(d.containsKey('error'), isFalse);
+      expect(await cache.get(id), isNull);
+    });
+
+    test('보관한 음성이 없으면 재시도하지 않는다', () async {
+      final id = await newMeeting();
+      container = make(processor(chunks(1)));
+      final m = await repo.watch(id).first;
+      expect(
+        await container
+            .read(processingProvider.notifier)
+            .retryWithCachedAudio(m),
+        isFalse,
+      );
+    });
+  });
 }
 
 class _TailAi implements AiClient {
@@ -250,7 +371,11 @@ class _TailAi implements AiClient {
   final String text;
   final List<String?> tails = [];
   @override
-  Future<String> transcribe(AudioChunk chunk, {String? previousTail}) async {
+  Future<String> transcribe(
+    AudioChunk chunk, {
+    String? previousTail,
+    List<String> terms = const [],
+  }) async {
     tails.add(previousTail);
     return text;
   }
@@ -260,5 +385,6 @@ class _TailAi implements AiClient {
     String rawText,
     List<String> sectionTitles, {
     List<String> participants = const [],
+    List<String> terms = const [],
   }) async => '[{"agenda": "x"}]';
 }
