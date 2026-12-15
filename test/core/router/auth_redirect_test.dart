@@ -11,6 +11,14 @@ void main() {
       expect(go(AuthStatus.signedOut, '/'), '/login');
     });
 
+    test('회원가입 화면도 로그아웃 상태에서 그대로', () {
+      expect(authRedirect(AuthStatus.signedOut, Uri.parse(signupPath)), isNull);
+    });
+
+    test('가입해서 로그인되면 회원가입 화면에서 홈으로', () {
+      expect(authRedirect(AuthStatus.guest, Uri.parse(signupPath)), '/');
+    });
+
     test('로그인 화면은 그대로', () {
       expect(go(AuthStatus.signedOut, '/login'), isNull);
       expect(go(AuthStatus.signedOut, '/login?from=%2Fhistory'), isNull);

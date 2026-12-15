@@ -293,6 +293,10 @@ void main() {
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
   testWidgets(
+    'dark-signup',
+    (t) => shoot(t, 'dark-signup', '/signup', signedIn: false, dark: true),
+  );
+  testWidgets(
     'login-wide',
     (t) => shoot(
       t,

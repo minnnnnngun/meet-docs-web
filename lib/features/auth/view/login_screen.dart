@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../core/router/auth_redirect.dart';
@@ -11,7 +12,10 @@ import '../provider/auth_provider.dart';
 import 'rolling_showcase.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.signUp = false});
+
+  /// true면 회원가입 페이지(비밀번호 확인 칸, 가입 버튼).
+  final bool signUp;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -23,7 +27,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   // 이메일 로그인
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _signUp = false;
+  final _confirm = TextEditingController();
+  bool get _signUp => widget.signUp;
   bool _hidePassword = true;
   String? _message;
   bool _messageIsError = false;
@@ -32,6 +37,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
@@ -46,6 +52,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final password = _password.text;
     if (email.isEmpty || password.isEmpty) {
       _say('이메일과 비밀번호를 입력해 주세요', error: true);
+      return;
+    }
+    if (_signUp && password != _confirm.text) {
+      _say('비밀번호가 서로 달라요', error: true);
       return;
     }
     setState(() {
@@ -121,7 +131,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               textInputAction: TextInputAction.next,
               decoration: deco('이메일'),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 22),
             TextField(
               controller: _password,
               obscureText: _hidePassword,
@@ -143,6 +153,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ),
             ),
+            if (_signUp) ...[
+              const SizedBox(height: 22),
+              TextField(
+                controller: _confirm,
+                obscureText: _hidePassword,
+                autofillHints: const [AutofillHints.newPassword],
+                onSubmitted: (_) => _submitEmail(),
+                decoration: deco(
+                  '비밀번호 확인',
+                  suffix: IconButton(
+                    tooltip: _hidePassword ? '비밀번호 보기' : '비밀번호 숨기기',
+                    onPressed: () =>
+                        setState(() => _hidePassword = !_hidePassword),
+                    icon: Icon(
+                      _hidePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             if (_message != null) ...[
               const SizedBox(height: 12),
               Text(
@@ -154,7 +186,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 22),
+            const SizedBox(height: 32),
             FilledButton(
               onPressed: _busy ? null : _submitEmail,
               style: FilledButton.styleFrom(minimumSize: Size(0, 52 * g)),
@@ -185,10 +217,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             TextButton(
               onPressed: _busy
                   ? null
-                  : () => setState(() {
-                      _signUp = !_signUp;
-                      _message = null;
-                    }),
+                  : () => context.go(_signUp ? loginPath : signupPath),
               child: Text(_signUp ? '로그인' : '회원가입'),
             ),
           ],
@@ -214,7 +243,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         FadeSlideIn(
           index: 0,
           child: Text(
-            'MeetDocs에\n오신 걸 환영해요',
+            _signUp ? 'MeetDocs\n계정 만들기' : 'MeetDocs에\n오신 걸 환영해요',
             style: TextStyle(
               fontSize: 40 * k,
               height: 1.2,
