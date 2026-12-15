@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meet_docs_web/core/router/auth_redirect.dart';
+import 'package:meet_docs_web/core/utils/auth_broadcast.dart';
 import 'package:meet_docs_web/core/theme/workspace_theme.dart';
 import 'package:meet_docs_web/features/auth/data/auth_repository.dart';
 import 'package:meet_docs_web/features/auth/provider/auth_provider.dart';
@@ -40,20 +43,40 @@ class _FakeRepo implements AuthRepository {
 
   @override
   Future<void> signOut() => _do('signOut');
+  @override
+  Future<String> verifyResetCode(String code) async => 'a@b.com';
+  @override
+  Future<void> confirmReset(String code, String newPassword) =>
+      _do('confirm:$code');
+  @override
+  Future<void> applyEmailCode(String code) => _do('apply:$code');
+}
+
+class _FakeBroadcast implements AuthBroadcast {
+  final c = StreamController<String>.broadcast();
+  @override
+  Stream<String> get passwordResets => c.stream;
+  @override
+  void announcePasswordReset(String email) {}
+  @override
+  void dispose() {}
 }
 
 void main() {
   late _FakeRepo repo;
+  late _FakeBroadcast broadcast;
 
   Future<void> pump(WidgetTester tester, {String start = loginPath}) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     repo = _FakeRepo();
+    broadcast = _FakeBroadcast();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(repo),
+          authBroadcastProvider.overrideWithValue(broadcast),
           authStatusProvider.overrideWith(
             (ref) => Stream.value(AuthStatus.signedOut),
           ),
@@ -63,7 +86,13 @@ void main() {
           routerConfig: GoRouter(
             initialLocation: start,
             routes: [
-              GoRoute(path: loginPath, builder: (_, _) => const LoginScreen()),
+              GoRoute(
+                path: loginPath,
+                builder: (_, s) => LoginScreen(
+                  initialEmail: s.uri.queryParameters['email'],
+                  passwordChanged: s.uri.queryParameters['reset'] == 'done',
+                ),
+              ),
               GoRoute(
                 path: signupPath,
                 builder: (_, _) => const SignupScreen(),
@@ -198,6 +227,24 @@ void main() {
     await tester.pump();
     expect(repo.calls, ['reset:a@b.com']);
     expect(find.textContaining('a@b.com 로 재설정 메일을 보냈어요'), findsOneWidget);
+  });
+
+  testWidgets('다른 탭에서 비밀번호를 바꾸면 재설정 페이지가 알리고 로그인으로 넘어간다', (tester) async {
+    await pump(tester, start: resetPasswordPath);
+    await tester.enterText(field('이메일'), 'a@b.com');
+    await tester.tap(find.widgetWithText(FilledButton, '재설정 메일 보내기'));
+    await tester.pump();
+
+    broadcast.c.add('a@b.com');
+    await tester.pump();
+    expect(find.text('비밀번호가 변경되었습니다!'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.'), findsOneWidget);
+    expect(tester.widget<TextField>(field('이메일')).controller!.text, 'a@b.com');
   });
 
   testWidgets('재설정 페이지에서 로그인으로 돌아간다', (tester) async {

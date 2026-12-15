@@ -44,6 +44,18 @@ class AuthRepository {
     return true;
   }
 
+  // ── 메일 링크 처리(/auth-action) ──
+
+  /// 재설정 링크가 유효한지 확인하고 그 계정의 이메일을 돌려준다.
+  Future<String> verifyResetCode(String code) =>
+      _auth.verifyPasswordResetCode(code);
+
+  Future<void> confirmReset(String code, String newPassword) =>
+      _auth.confirmPasswordReset(code: code, newPassword: newPassword);
+
+  /// 이메일 인증 링크의 코드를 적용한다.
+  Future<void> applyEmailCode(String code) => _auth.applyActionCode(code);
+
   Future<void> signOut() => _auth.signOut();
 }
 
@@ -63,6 +75,7 @@ String authErrorMessage(Object error) {
       'user-disabled' => '사용이 중지된 계정이에요',
       'operation-not-allowed' => '이메일 로그인이 아직 켜져 있지 않아요. 관리자에게 알려 주세요',
       'network-request-failed' => '인터넷 연결을 확인해 주세요',
+      'expired-action-code' || 'invalid-action-code' => '링크가 만료됐거나 이미 사용됐어요',
       _ => '로그인하지 못했어요. 다시 시도해 주세요',
     };
   }

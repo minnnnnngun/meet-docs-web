@@ -9,6 +9,9 @@ const signupPath = '/signup';
 const verifyEmailPath = '/verify-email';
 const resetPasswordPath = '/reset-password';
 
+/// 인증·재설정 메일의 링크가 오는 페이지. 로그인 상태와 상관없이 연다.
+const authActionPath = '/auth-action';
+
 /// GoRouter redirect 규칙. 이동할 경로를, 그대로면 null을 돌려준다.
 /// 로그인이 필요하면 가려던 곳을 `from`에 담아 두고, 로그인 뒤 그리로 돌려보낸다.
 String? authRedirect(AuthStatus status, Uri uri) {
@@ -17,6 +20,7 @@ String? authRedirect(AuthStatus status, Uri uri) {
       uri.path == signupPath ||
       uri.path == resetPasswordPath;
   final onVerify = uri.path == verifyEmailPath;
+  if (uri.path == authActionPath) return null;
   switch (status) {
     case AuthStatus.loading:
       return null;

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meet_docs_web/features/auth/data/auth_repository.dart';
 import 'package:meet_docs_web/features/auth/provider/auth_provider.dart';
 import 'package:meet_docs_web/core/router/auth_redirect.dart';
 import 'package:go_router/go_router.dart';
@@ -162,6 +163,7 @@ void main() {
             _FixedThemeStore(dark ? 'dark' : 'light'),
           ),
           firebaseAuthProvider.overrideWithValue(auth),
+          authRepositoryProvider.overrideWithValue(_ShotAuthRepo(auth)),
           clockProvider.overrideWith((ref) => Stream.value(_now)),
           if (loading) ...[
             meetingsWithAgendaProvider.overrideWith(
@@ -327,6 +329,36 @@ void main() {
       tapText: '재설정 메일 보내기',
     ),
   );
+  testWidgets(
+    'dark-action-reset',
+    (t) => shoot(
+      t,
+      'dark-action-reset',
+      '/auth-action?mode=resetPassword&oobCode=x',
+      signedIn: false,
+      dark: true,
+    ),
+  );
+  testWidgets(
+    'dark-action-verify',
+    (t) => shoot(
+      t,
+      'dark-action-verify',
+      '/auth-action?mode=verifyEmail&oobCode=x',
+      signedIn: false,
+      dark: true,
+    ),
+  );
+  testWidgets(
+    'dark-login-changed',
+    (t) => shoot(
+      t,
+      'dark-login-changed',
+      '/login?email=member@example.com&reset=done',
+      signedIn: false,
+      dark: true,
+    ),
+  );
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
   testWidgets(
     'dark-verify',
@@ -352,4 +384,15 @@ void main() {
     'home-record',
     (t) => shoot(t, 'home-record', '/', tapText: '지금 녹음하기'),
   );
+}
+
+/// 메일 링크 처리 화면을 찍기 위한 가짜(링크 코드는 늘 유효).
+class _ShotAuthRepo extends AuthRepository {
+  _ShotAuthRepo(super.auth);
+  @override
+  Future<String> verifyResetCode(String code) async => 'member@example.com';
+  @override
+  Future<void> applyEmailCode(String code) async {}
+  @override
+  Future<bool> refreshVerification() async => false;
 }

@@ -37,6 +37,13 @@ void main() {
       );
     });
 
+    test('메일 링크 처리 페이지는 로그인 상태와 상관없이 열린다', () {
+      final uri = Uri.parse('$authActionPath?mode=verifyEmail&oobCode=x');
+      for (final s in AuthStatus.values) {
+        expect(authRedirect(s, uri), isNull, reason: '$s');
+      }
+    });
+
     test('이메일 인증 전이면 어디로 가든 인증 화면으로', () {
       expect(
         authRedirect(AuthStatus.unverified, Uri.parse('/history')),

@@ -12,10 +12,21 @@ import '../provider/auth_provider.dart';
 import 'rolling_showcase.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key, this.signUp = false});
+  const LoginScreen({
+    super.key,
+    this.signUp = false,
+    this.initialEmail,
+    this.passwordChanged = false,
+  });
 
   /// true면 회원가입 페이지(비밀번호 확인 칸, 가입 버튼).
   final bool signUp;
+
+  /// 이메일 칸에 미리 채울 값(비밀번호를 바꾸고 넘어올 때).
+  final String? initialEmail;
+
+  /// 비밀번호를 막 바꾸고 넘어왔으면 true — 안내를 보여 준다.
+  final bool passwordChanged;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -25,13 +36,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
 
   // 이메일 로그인
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.initialEmail ?? '');
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool get _signUp => widget.signUp;
   bool _hidePassword = true;
-  String? _message;
+  late String? _message = widget.passwordChanged
+      ? '비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.'
+      : null;
   bool _messageIsError = false;
+
+  @override
+  void didUpdateWidget(covariant LoginScreen old) {
+    super.didUpdateWidget(old);
+    // 이미 로그인 페이지가 떠 있는 채로 주소만 바뀌어도 안내와 이메일을 반영한다.
+    if (widget.passwordChanged && !old.passwordChanged) {
+      _message = '비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.';
+      _messageIsError = false;
+    }
+    final email = widget.initialEmail;
+    if (email != null && email != old.initialEmail) _email.text = email;
+  }
 
   @override
   void dispose() {

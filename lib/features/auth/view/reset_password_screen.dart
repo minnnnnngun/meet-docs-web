@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/auth_redirect.dart';
+import '../../../core/utils/auth_broadcast.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../shared/widgets/meetdocs_logo.dart';
 import '../../../shared/widgets/motion.dart';
@@ -26,9 +29,36 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   bool _busy = false;
   String? _message;
   bool _isError = false;
+  bool _changed = false;
+  StreamSubscription<String>? _sub;
+  Timer? _toLogin;
+
+  @override
+  void initState() {
+    super.initState();
+    // 메일 링크(다른 탭)에서 비밀번호를 바꾸면 여기서도 알리고 로그인으로 넘어간다.
+    _sub = ref.read(authBroadcastProvider).passwordResets.listen((email) {
+      if (!mounted || _changed) return;
+      setState(() => _changed = true);
+      _toLogin = Timer(const Duration(seconds: 2), () {
+        if (!mounted) return;
+        context.go(
+          Uri(
+            path: loginPath,
+            queryParameters: {
+              'email': email.isEmpty ? _email.text.trim() : email,
+              'reset': 'done',
+            },
+          ).toString(),
+        );
+      });
+    });
+  }
 
   @override
   void dispose() {
+    _sub?.cancel();
+    _toLogin?.cancel();
     _email.dispose();
     super.dispose();
   }
@@ -158,7 +188,45 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                             ),
                     ),
                   ),
-                  if (_message != null) ...[
+                  if (_changed) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: WorkspaceColors.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            color: WorkspaceColors.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '비밀번호가 변경되었습니다!',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: WorkspaceColors.primary,
+                                  ),
+                                ),
+                                Text(
+                                  '로그인 페이지로 넘어가요.',
+                                  style: TextStyle(
+                                    color: WorkspaceColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else if (_message != null) ...[
                     const SizedBox(height: 16),
                     Semantics(
                       liveRegion: true,
