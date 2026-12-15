@@ -7,7 +7,7 @@
 - Flutter Web + Riverpod + GoRouter
 - Firebase(무료 Spark 요금제): Authentication(Google), Firestore, Hosting, AI Logic(Gemini Developer API), App Check
 - 서버가 없습니다. 음성 받아쓰기와 정리는 **브라우저**에서 Firebase AI Logic으로 Gemini를 불러 처리합니다.
-  - 10분·14MB 이하 음성은 그대로 보냅니다. 그보다 긴 음성은 16kHz 모노로 바꾸고 1.5초 넘는 무음을 잘라낸 뒤 7분 조각으로 나눠 차례로 받아씁니다.
+  - 10분·14MB 이하 음성은 그대로 보냅니다. 그보다 긴 음성은 16kHz 모노로 바꾸고 1.5초 넘는 무음을 잘라낸 뒤 7분 조각으로 나눠 최대 3개씩 동시에 받아씁니다.
   - 모델: 받아쓰기는 `gemini-transcribe-1`을 먼저 시도하고 안 되면 `gemini-3.5-flash-lite`, 정리는 `gemini-3.8-flash`. 무료 한도는 모델별로 따로 계산됩니다.
   - 처리 중에는 탭을 열어 두어야 합니다(닫으려 하면 경고가 뜹니다). 10분 넘게 갱신이 없는 회의는 "중단됨"으로 표시됩니다.
   - 음성 파일은 저장하지 않습니다. 원문과 회의록만 Firestore에 남습니다.

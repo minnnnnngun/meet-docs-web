@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
@@ -123,33 +124,49 @@ void main() {
     expect(d['status'], 'completed');
     expect(d['rawText'], 'T0\nT1\nT2');
     expect(d['durationSec'], 900);
-    expect(
-      progressLog,
-      containsAllInOrder([
-        {'done': 0, 'total': 3}.toString(),
-        {'done': 1, 'total': 3}.toString(),
-        {'done': 2, 'total': 3}.toString(),
-        {'done': 3, 'total': 3}.toString(),
-      ]),
-    );
+    // 동시에 끝나는 조각은 화면 갱신이 합쳐질 수 있다: 0에서 시작해 3으로 끝난다.
+    expect(progressLog.first, {'done': 0, 'total': 3}.toString());
+    expect(progressLog.last, {'done': 3, 'total': 3}.toString());
     final items = await db.collection('meetings/$id/agendaItems').get();
     expect(items.docs.single['agenda'], '예산');
   });
 
-  test('다음 조각에 앞 결과의 마지막 500자를 넘긴다', () async {
+  test('조각을 최대 3개까지 동시에 받아쓰고, 원문은 조각 순서대로 잇는다', () async {
     final id = await newMeeting();
-    final audio = chunks(2);
-    final long = 'ㄱ' * 600;
-    ai.analysis = '[{"agenda": "x"}]';
-    final custom = _TailAi(long);
-    await MeetingProcessor(
+    final audio = chunks(5);
+    final gate = _GateAi();
+    final done = MeetingProcessor(
       repo,
       FakePreparer(audio),
-      custom,
+      gate,
       retryDelay: Duration.zero,
     ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+    await pumpEventQueue();
+    // 처음엔 3개가 동시에 돌고 있다.
+    expect(gate.waiting.length, 3);
+    // 늦게 시작한 조각부터 끝내도 순서는 유지된다.
+    gate.finish(2, 'C');
+    gate.finish(1, 'B');
+    await pumpEventQueue();
+    expect(gate.waiting.length, 3); // 빈자리에 다음 조각이 들어온다(0, 3, 4)
+    expect(gate.maxInFlight, 3);
+    gate.finish(4, 'E');
+    gate.finish(0, 'A');
+    gate.finish(3, 'D');
+    expect(await done, isTrue);
+    expect((await meeting(id))['rawText'], 'A\nB\nC\nD\nE');
+    expect(gate.maxInFlight, 3);
+  });
 
-    expect(custom.tails, [null, 'ㄱ' * 500]);
+  test('한 조각이 끝내 실패하면 남은 조각은 새로 시작하지 않는다', () async {
+    final id = await newMeeting();
+    ai.transcribeFailures.add(const RateLimitException(daily: true));
+    await processor(
+      chunks(6),
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+
+    expect((await meeting(id))['status'], 'failed');
+    expect(ai.transcribeCalls, lessThanOrEqualTo(3));
   });
 
   test('조각 하나가 한 번 실패해도 다시 시도해 완료한다', () async {
@@ -169,7 +186,7 @@ void main() {
       ..add(const RateLimitException())
       ..add(const RateLimitException());
     await processor(
-      chunks(2),
+      chunks(1),
     ).processAudio(id, Uint8List(1), 'a.mp3', const []);
 
     final d = await meeting(id);
@@ -182,7 +199,7 @@ void main() {
     ai.transcribeFailures.add(const RateLimitException(daily: true));
     await MeetingProcessor(
       repo,
-      FakePreparer(chunks(2)),
+      FakePreparer(chunks(1)),
       ai,
       retryDelay: Duration.zero,
       rateLimitDelay: Duration.zero,
@@ -366,18 +383,22 @@ void main() {
   });
 }
 
-class _TailAi implements AiClient {
-  _TailAi(this.text);
-  final String text;
-  final List<String?> tails = [];
+class _GateAi implements AiClient {
+  final Map<int, Completer<String>> waiting = {};
+  int maxInFlight = 0;
+
+  void finish(int i, String text) => waiting.remove(i)!.complete(text);
+
   @override
   Future<String> transcribe(
     AudioChunk chunk, {
     String? previousTail,
     List<String> terms = const [],
-  }) async {
-    tails.add(previousTail);
-    return text;
+  }) {
+    final c = Completer<String>();
+    waiting[chunk.bytes.first] = c;
+    if (waiting.length > maxInFlight) maxInFlight = waiting.length;
+    return c.future;
   }
 
   @override

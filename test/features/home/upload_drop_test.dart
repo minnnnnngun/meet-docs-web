@@ -44,7 +44,9 @@ void main() {
           meetingsWithAgendaProvider.overrideWith(
             (ref) => Stream.value(const <Meeting>[]),
           ),
-          todosProvider.overrideWith((ref) => Stream.value(const <TodoEntry>[])),
+          todosProvider.overrideWith(
+            (ref) => Stream.value(const <TodoEntry>[]),
+          ),
           templatesProvider.overrideWith(
             (ref) => Stream.value(const <Template>[]),
           ),
