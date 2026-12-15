@@ -29,22 +29,24 @@ class _Auth extends Fake implements FirebaseAuth {
 }
 
 void main() {
-  test('메일 링크는 MeetDocs의 /auth-action 페이지가 직접 처리하도록 보낸다', () {
-    final s = emailActionSettings('https://meetdocs-team-1212.web.app');
-    expect(s.url, 'https://meetdocs-team-1212.web.app/auth-action');
-    expect(s.handleCodeInApp, isTrue);
-  });
-
-  test('비밀번호 재설정 메일과 인증 메일에 그 설정을 붙인다', () async {
+  test('재설정 메일: 기본 페이지에서 바꾼 뒤 "계속"을 누르면 MeetDocs 로그인으로 돌아온다', () async {
     final auth = _Auth();
     final repo = AuthRepository(auth, origin: () => 'https://x.web.app');
     await repo.sendPasswordReset('a@b.com');
     expect(auth.resetEmail, 'a@b.com');
-    expect(auth.resetSettings?.url, 'https://x.web.app/auth-action');
-    expect(auth.resetSettings?.handleCodeInApp, isTrue);
+    expect(
+      auth.resetSettings?.url,
+      'https://x.web.app/login?reset=done&email=a%40b.com',
+    );
+    expect(auth.resetSettings?.handleCodeInApp, isFalse);
+  });
 
+  test('인증 메일: 인증한 뒤 "계속"을 누르면 MeetDocs로 돌아온다', () async {
+    final auth = _Auth();
+    final repo = AuthRepository(auth, origin: () => 'https://x.web.app');
     await repo.resendVerification();
     expect(auth.user.calls, 1);
-    expect(auth.user.sent?.url, 'https://x.web.app/auth-action');
+    expect(auth.user.sent?.url, 'https://x.web.app/');
+    expect(auth.user.sent?.handleCodeInApp, isFalse);
   });
 }

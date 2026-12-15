@@ -56,6 +56,11 @@ class _AuthActionScreenState extends ConsumerState<AuthActionScreen> {
 
   Future<void> _start() async {
     final code = widget.code;
+    // 코드 없이 열림(예전 메일의 "계속" 버튼 등) — 로그인으로 보낸다(로그인 중이면 홈으로).
+    if (widget.mode == null && (code == null || code.isEmpty)) {
+      context.go(loginPath);
+      return;
+    }
     if ((!_isReset && !_isVerify) || code == null || code.isEmpty) {
       setState(() => _step = _Step.unknown);
       return;

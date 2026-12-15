@@ -1,9 +1,17 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
-/// 메일의 링크를 누르면 Firebase 기본 페이지 대신 MeetDocs의 /auth-action 페이지가
-/// 코드를 받아 처리하게 한다(콘솔에서 작업 URL을 바꿀 수 없는 프로젝트용).
-ActionCodeSettings emailActionSettings(String origin) =>
-    ActionCodeSettings(url: '$origin/auth-action', handleCodeInApp: true);
+/// 이 프로젝트는 메일 템플릿의 작업 URL을 바꿀 수 없어서, 링크는 Firebase 기본 페이지가
+/// 처리한다. 대신 처리가 끝난 뒤 "계속" 버튼이 MeetDocs로 돌아오게 한다.
+ActionCodeSettings resetPasswordSettings(String origin, String email) =>
+    ActionCodeSettings(
+      url: Uri.parse(
+        '$origin/login',
+      ).replace(queryParameters: {'reset': 'done', 'email': email}).toString(),
+      handleCodeInApp: false,
+    );
+
+ActionCodeSettings verifyEmailSettings(String origin) =>
+    ActionCodeSettings(url: '$origin/', handleCodeInApp: false);
 
 class AuthRepository {
   AuthRepository(this._auth, {String Function()? origin})
@@ -13,8 +21,6 @@ class AuthRepository {
 
   /// 지금 사이트 주소(예: https://meetdocs-team-1212.web.app).
   final String Function() _origin;
-
-  ActionCodeSettings get _settings => emailActionSettings(_origin());
 
   /// 웹 전용: Google 계정 팝업 로그인. 매번 계정 선택 창을 띄워
   /// 권한 없는 계정에서 다른 계정으로 바꿀 수 있게 한다.
@@ -34,14 +40,16 @@ class AuthRepository {
       email: email,
       password: password,
     );
-    await cred.user?.sendEmailVerification(_settings);
+    await cred.user?.sendEmailVerification(verifyEmailSettings(_origin()));
   }
 
-  Future<void> sendPasswordReset(String email) =>
-      _auth.sendPasswordResetEmail(email: email, actionCodeSettings: _settings);
+  Future<void> sendPasswordReset(String email) => _auth.sendPasswordResetEmail(
+    email: email,
+    actionCodeSettings: resetPasswordSettings(_origin(), email),
+  );
 
   Future<void> resendVerification() async =>
-      _auth.currentUser?.sendEmailVerification(_settings);
+      _auth.currentUser?.sendEmailVerification(verifyEmailSettings(_origin()));
 
   /// 메일의 링크를 누른 뒤 호출: 계정 정보와 로그인 토큰을 새로 받아
   /// 인증 여부를 반영한다. 인증됐으면 true.

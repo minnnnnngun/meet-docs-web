@@ -168,6 +168,13 @@ void main() {
     expect(find.text('링크가 만료됐거나 이미 사용됐어요'), findsOneWidget);
   });
 
+  testWidgets('코드 없이 열리면(예전 메일의 "계속" 버튼) 로그인으로 보낸다', (tester) async {
+    await pump(tester, '');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('LOGIN'), findsOneWidget);
+    expect(repo.calls, isEmpty);
+  });
+
   testWidgets('모르는 링크면 안내만 한다', (tester) async {
     await pump(tester, 'mode=somethingElse');
     expect(find.text('처리할 수 없는 링크예요'), findsOneWidget);
