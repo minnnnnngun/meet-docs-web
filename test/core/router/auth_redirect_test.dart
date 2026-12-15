@@ -19,6 +19,24 @@ void main() {
       expect(authRedirect(AuthStatus.guest, Uri.parse(signupPath)), '/');
     });
 
+    test('비밀번호 재설정 페이지는 로그아웃 상태에서 열리고, 로그인 상태면 홈으로', () {
+      expect(
+        authRedirect(AuthStatus.signedOut, Uri.parse(resetPasswordPath)),
+        isNull,
+      );
+      expect(
+        authRedirect(
+          AuthStatus.signedOut,
+          Uri.parse('$resetPasswordPath?email=a@b.com'),
+        ),
+        isNull,
+      );
+      expect(
+        authRedirect(AuthStatus.teamMember, Uri.parse(resetPasswordPath)),
+        '/',
+      );
+    });
+
     test('이메일 인증 전이면 어디로 가든 인증 화면으로', () {
       expect(
         authRedirect(AuthStatus.unverified, Uri.parse('/history')),

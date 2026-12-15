@@ -8,11 +8,20 @@ import 'motion.dart';
 /// 할 일 글자. [struck]가 켜지면 글자가 흐려지고 취소선이 왼쪽부터 그어진다.
 /// 여러 줄이면 첫 줄부터 차례로 긋는다.
 class StrikeText extends StatelessWidget {
-  const StrikeText(this.text, {super.key, required this.struck, this.style});
+  const StrikeText(
+    this.text, {
+    super.key,
+    required this.struck,
+    this.style,
+    this.maxLines,
+  });
 
   final String text;
   final bool struck;
   final TextStyle? style;
+
+  /// 정하면 그 줄 수에서 "…"로 자르고, 취소선도 보이는 글자까지만 긋는다.
+  final int? maxLines;
 
   Widget _at(BuildContext context, double t) {
     // Text 위젯처럼 화면 기본 글꼴 설정과 합쳐야 줄 위치·길이가 글자와 맞는다.
@@ -29,8 +38,14 @@ class StrikeText extends StatelessWidget {
         progress: t,
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
+        maxLines: maxLines,
       ),
-      child: Text(text, style: textStyle),
+      child: Text(
+        text,
+        style: textStyle,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      ),
     );
   }
 
@@ -56,6 +71,7 @@ class StrikePainter extends CustomPainter {
     required this.progress,
     required this.textDirection,
     this.textScaler = TextScaler.noScaling,
+    this.maxLines,
   });
 
   final String text;
@@ -64,12 +80,15 @@ class StrikePainter extends CustomPainter {
   final double progress;
   final TextDirection textDirection;
   final TextScaler textScaler;
+  final int? maxLines;
 
   List<LineMetrics> _lines(Size size) {
     final tp = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: textDirection,
       textScaler: textScaler,
+      maxLines: maxLines,
+      ellipsis: maxLines == null ? null : '\u2026',
     )..layout(maxWidth: size.width);
     final lines = tp.computeLineMetrics();
     tp.dispose();
@@ -105,7 +124,8 @@ class StrikePainter extends CustomPainter {
       old.progress != progress ||
       old.text != text ||
       old.color != color ||
-      old.style != style;
+      old.style != style ||
+      old.maxLines != maxLines;
 }
 
 /// 체크하면: 체크 표시와 취소선을 먼저 보여 주고, 줄이 다 그어지면

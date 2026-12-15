@@ -316,6 +316,17 @@ void main() {
       thenTap: '마크다운으로 직접 만들기',
     ),
   );
+  testWidgets(
+    'dark-reset-password',
+    (t) => shoot(
+      t,
+      'dark-reset-password',
+      '/reset-password?email=member@example.com',
+      signedIn: false,
+      dark: true,
+      tapText: '재설정 메일 보내기',
+    ),
+  );
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
   testWidgets(
     'dark-verify',

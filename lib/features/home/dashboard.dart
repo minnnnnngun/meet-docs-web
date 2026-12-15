@@ -23,10 +23,9 @@ DashboardStats dashboardStats(List<Meeting> meetings, List<TodoEntry> todos) {
 }
 
 /// 홈의 "다가오는 할 일": 안 한 일 먼저, 그다음 한 일.
-List<TodoEntry> upcomingTodos(List<TodoEntry> todos, {int limit = 4}) => [
-  ...todos.where((t) => !t.checked),
-  ...todos.where((t) => t.checked),
-].take(limit).toList();
+/// 홈에 보일 할 일: 아직 안 한 일만, [limit]개까지(나머지는 할 일 화면에서 본다).
+List<TodoEntry> upcomingTodos(List<TodoEntry> todos, {int limit = 3}) =>
+    todos.where((t) => !t.checked).take(limit).toList();
 
 typedef ActivityEvent = ({
   String subject,

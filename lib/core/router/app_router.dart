@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/provider/auth_provider.dart';
 import '../../features/auth/view/login_screen.dart';
+import '../../features/auth/view/reset_password_screen.dart';
 import '../../features/auth/view/signup_screen.dart';
 import '../../features/auth/view/verify_email_screen.dart';
 import 'auth_redirect.dart';
@@ -59,6 +60,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: signupPath,
         pageBuilder: (context, state) => _page(const SignupScreen()),
+      ),
+      GoRoute(
+        path: resetPasswordPath,
+        pageBuilder: (context, state) => _page(
+          ResetPasswordScreen(initialEmail: state.uri.queryParameters['email']),
+        ),
       ),
       GoRoute(
         path: verifyEmailPath,

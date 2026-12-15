@@ -8,6 +8,7 @@ import 'package:meet_docs_web/core/theme/workspace_theme.dart';
 import 'package:meet_docs_web/features/auth/data/auth_repository.dart';
 import 'package:meet_docs_web/features/auth/provider/auth_provider.dart';
 import 'package:meet_docs_web/features/auth/view/login_screen.dart';
+import 'package:meet_docs_web/features/auth/view/reset_password_screen.dart';
 import 'package:meet_docs_web/features/auth/view/signup_screen.dart';
 
 class _FakeRepo implements AuthRepository {
@@ -66,6 +67,12 @@ void main() {
               GoRoute(
                 path: signupPath,
                 builder: (_, _) => const SignupScreen(),
+              ),
+              GoRoute(
+                path: resetPasswordPath,
+                builder: (_, state) => ResetPasswordScreen(
+                  initialEmail: state.uri.queryParameters['email'],
+                ),
               ),
             ],
           ),
@@ -166,13 +173,50 @@ void main() {
     expect(find.text('이메일과 비밀번호를 입력해 주세요'), findsOneWidget);
   });
 
-  testWidgets('비밀번호를 잊으면 입력한 이메일로 재설정 메일을 보낸다', (tester) async {
+  testWidgets('"비밀번호를 잊었어요"는 재설정 페이지로 가고, 입력한 이메일을 이어받는다', (tester) async {
     await pump(tester);
     await tester.enterText(field('이메일'), 'a@b.com');
+    await tester.ensureVisible(find.text('비밀번호를 잊었어요'));
     await tester.tap(find.text('비밀번호를 잊었어요'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    expect(repo.calls, isEmpty);
+    expect(tester.widget<TextField>(field('이메일')).controller!.text, 'a@b.com');
+  });
+
+  testWidgets('재설정 페이지에서 메일을 보내면 보낸 주소를 알려 준다', (tester) async {
+    await pump(tester, start: resetPasswordPath);
+    await tester.tap(find.widgetWithText(FilledButton, '재설정 메일 보내기'));
+    await tester.pump();
+    expect(find.text('이메일을 입력해 주세요'), findsOneWidget);
+    expect(repo.calls, isEmpty);
+
+    await tester.enterText(field('이메일'), 'a@b.com');
+    await tester.tap(find.widgetWithText(FilledButton, '재설정 메일 보내기'));
     await tester.pump();
     expect(repo.calls, ['reset:a@b.com']);
-    expect(find.textContaining('재설정 메일'), findsOneWidget);
+    expect(find.textContaining('a@b.com 로 재설정 메일을 보냈어요'), findsOneWidget);
+  });
+
+  testWidgets('재설정 페이지에서 로그인으로 돌아간다', (tester) async {
+    await pump(tester, start: resetPasswordPath);
+    await tester.tap(find.text('로그인으로 돌아가기'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.byType(ResetPasswordScreen), findsNothing);
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('재설정 메일 오류는 한국어로 알려 준다', (tester) async {
+    await pump(tester, start: resetPasswordPath);
+    repo.error = FirebaseAuthException(code: 'invalid-email');
+    await tester.enterText(field('이메일'), 'abc');
+    await tester.tap(find.widgetWithText(FilledButton, '재설정 메일 보내기'));
+    await tester.pump();
+    expect(find.text('이메일 형식이 맞지 않아요'), findsOneWidget);
   });
 
   testWidgets('틀리면 한국어로 알려 준다', (tester) async {

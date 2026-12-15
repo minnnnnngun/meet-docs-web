@@ -78,19 +78,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _resetPassword() async {
-    if (_busy) return;
+  /// 비밀번호 재설정 페이지로. 입력해 둔 이메일은 이어받는다.
+  void _openResetPassword() {
     final email = _email.text.trim();
-    if (email.isEmpty) {
-      _say('비밀번호를 재설정할 이메일을 먼저 입력해 주세요', error: true);
-      return;
-    }
-    try {
-      await ref.read(authRepositoryProvider).sendPasswordReset(email);
-      _say('$email 로 비밀번호 재설정 메일을 보냈어요(가입된 이메일인 경우).');
-    } catch (error) {
-      _say(authErrorMessage(error), error: true);
-    }
+    context.go(
+      Uri(
+        path: resetPasswordPath,
+        queryParameters: email.isEmpty ? null : {'email': email},
+      ).toString(),
+    );
   }
 
   Future<void> _signIn() async {
@@ -225,7 +221,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         if (!_signUp)
           TextButton(
-            onPressed: _busy ? null : _resetPassword,
+            onPressed: _busy ? null : _openResetPassword,
             child: const Text('비밀번호를 잊었어요'),
           ),
       ],

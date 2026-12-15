@@ -72,13 +72,16 @@ void main() {
     expect(stats.failed, 2);
   });
 
-  test('upcomingTodos: 안 한 일 먼저, 그다음 한 일, 최대 개수', () {
+  test('upcomingTodos: 안 한 일만, 기본 3개까지', () {
     final list = upcomingTodos([
       _t('done', checked: true),
       _t('a'),
       _t('b'),
-    ], limit: 2);
-    expect(list.map((t) => t.text), ['a', 'b']);
+      _t('c'),
+      _t('d'),
+    ]);
+    expect(list.map((t) => t.text), ['a', 'b', 'c']);
+    expect(upcomingTodos([_t('done', checked: true)]), isEmpty);
   });
 
   test('buildActivity: 완료·실패·할 일 생성을 최근 순으로', () {

@@ -70,36 +70,50 @@ class HomeScreen extends ConsumerWidget {
         const SizedBox(height: 44),
         _SectionHeader(
           title: '다가오는 할 일',
-          trailing: IconButton.filledTonal(
-            tooltip: '할 일 모두 보기',
+          trailing: TextButton(
             onPressed: () => context.go('/todos'),
-            style: IconButton.styleFrom(
-              backgroundColor: WorkspaceColors.primarySoft,
-              foregroundColor: WorkspaceColors.primary,
-              fixedSize: const Size(48, 48),
+            child: const Text(
+              '전체 보기',
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            icon: const Icon(Icons.add),
           ),
         ),
         const SizedBox(height: 12),
         todosAsync.when(
           data: (list) {
             final upcoming = upcomingTodos(list);
-            return upcoming.isEmpty
-                ? const _ListNotice('아직 정리된 할 일이 없어요.')
-                : Column(
-                    children: [
-                      Divider(height: 1, color: WorkspaceColors.line),
-                      for (final (i, t) in upcoming.indexed)
-                        FadeSlideIn(
-                          key: ValueKey(
-                            '${t.meetingId}/${t.agendaItemId}/${t.index}',
-                          ),
-                          index: i,
-                          child: _TodoRow(entry: t),
-                        ),
-                    ],
-                  );
+            final more = list.where((t) => !t.checked).length - upcoming.length;
+            if (upcoming.isEmpty) {
+              return _ListNotice(
+                list.isEmpty ? '아직 정리된 할 일이 없어요.' : '남은 할 일이 없어요. 모두 끝냈어요!',
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Divider(height: 1, color: WorkspaceColors.line),
+                for (final (i, t) in upcoming.indexed)
+                  FadeSlideIn(
+                    key: ValueKey(
+                      '${t.meetingId}/${t.agendaItemId}/${t.index}',
+                    ),
+                    index: i,
+                    child: _TodoRow(entry: t),
+                  ),
+                if (more > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: TextButton.icon(
+                      onPressed: () => context.go('/todos'),
+                      icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                      label: Text('남은 할 일 $more개 더 보기'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: WorkspaceColors.muted,
+                      ),
+                    ),
+                  ),
+              ],
+            );
           },
           loading: () => const SkeletonRows(count: 3),
           error: (e, _) => _ListNotice(
@@ -283,9 +297,8 @@ class _TodoRow extends ConsumerWidget {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: WorkspaceColors.line)),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             CheckPop(
               checked: checked,
@@ -298,39 +311,25 @@ class _TodoRow extends ConsumerWidget {
             ),
             const SizedBox(width: 6),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    StrikeText(
-                      entry.text,
-                      struck: checked,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: WorkspaceColors.ink,
-                      ),
-                    ),
-                    if (entry.agenda.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        entry.agenda,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: WorkspaceColors.muted,
-                        ),
-                      ),
-                    ],
-                  ],
+              child: Tooltip(
+                message: entry.agenda.isEmpty
+                    ? entry.text
+                    : '${entry.text}\n${entry.agenda}',
+                waitDuration: const Duration(milliseconds: 500),
+                child: StrikeText(
+                  entry.text,
+                  struck: checked,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: WorkspaceColors.ink,
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 12),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: MeetingChip(entry.meetingTitle),
-            ),
+            MeetingChip(entry.meetingTitle),
           ],
         ),
       ),

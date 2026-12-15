@@ -16,6 +16,7 @@ import 'package:meet_docs_web/features/template/model/template_model.dart';
 import 'package:meet_docs_web/features/template/provider/template_provider.dart';
 import 'package:meet_docs_web/features/todo/model/todo_entry.dart';
 import 'package:meet_docs_web/shared/widgets/rising_arrows.dart';
+import 'package:meet_docs_web/shared/widgets/todo_check.dart';
 
 class _FakeDrop implements FileDropTarget {
   final hover = StreamController<bool>.broadcast();
@@ -35,6 +36,7 @@ void main() {
   Future<void> pumpHome(
     WidgetTester tester, {
     List<Template> templates = const <Template>[],
+    List<TodoEntry> todos = const <TodoEntry>[],
   }) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
@@ -47,9 +49,7 @@ void main() {
           meetingsWithAgendaProvider.overrideWith(
             (ref) => Stream.value(const <Meeting>[]),
           ),
-          todosProvider.overrideWith(
-            (ref) => Stream.value(const <TodoEntry>[]),
-          ),
+          todosProvider.overrideWith((ref) => Stream.value(todos)),
           templatesProvider.overrideWith((ref) => Stream.value(templates)),
           guestRemainingProvider.overrideWith((ref) => Stream.value(null)),
         ],
@@ -123,5 +123,43 @@ void main() {
       find.descendant(of: button, matching: find.text('회의록 · 김정욱 외 10명')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('홈의 할 일은 안 한 일 3개만 한 줄씩 보여 주고 나머지는 링크로', (tester) async {
+    TodoEntry t(String text, {bool checked = false}) => TodoEntry(
+      meetingId: 'm',
+      meetingTitle: '주간 회의',
+      meetingCreatedAt: DateTime(2026, 12, 14),
+      agendaItemId: 'a',
+      agenda: '배포 일정',
+      index: text.hashCode,
+      text: text,
+      checked: checked,
+    );
+    await pumpHome(
+      tester,
+      todos: [
+        t('할 일 1'),
+        t('할 일 2'),
+        t('할 일 3'),
+        t('할 일 4'),
+        t('할 일 5'),
+        t('끝난 일', checked: true),
+      ],
+    );
+    expect(find.text('할 일 3'), findsOneWidget);
+    expect(find.text('할 일 4'), findsNothing);
+    expect(find.text('끝난 일'), findsNothing);
+    expect(find.text('남은 할 일 2개 더 보기'), findsOneWidget);
+    // 한 줄짜리 행: 할 일 텍스트는 한 줄로 자른다.
+    final text = tester.widget<Text>(
+      find
+          .descendant(
+            of: find.byType(StrikeText).first,
+            matching: find.byType(Text),
+          )
+          .first,
+    );
+    expect(text.maxLines, 1);
   });
 }
