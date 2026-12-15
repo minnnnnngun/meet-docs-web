@@ -152,6 +152,11 @@ Meeting applyHwpAnswers(
 Map<String, String> berserkerHwpFields(Meeting m) =>
     hwpFieldsFor(m, berserkerHwpFieldKinds);
 
+/// "회의 진행자: 발언"처럼 앞에 붙은 말한 사람 표시를 뗀다(HWP 회의록에는 적지 않는다).
+/// "11:59"처럼 콜론 뒤가 숫자면 시간으로 보고 그대로 둔다.
+String stripSpeakerLabel(String s) =>
+    s.trim().replaceFirst(RegExp(r'^[^:：\n]{1,20}[:：](?!\d)\s*'), '');
+
 String _line(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 List<String> _details(AgendaItem item) {
@@ -166,7 +171,7 @@ List<String> _details(AgendaItem item) {
     add('- ', d);
   }
   for (final s in item.speakerPoints) {
-    add('- ', s);
+    add('- ', stripSpeakerLabel(s));
   }
   add('→ 결론: ', item.decision);
   return out;

@@ -121,4 +121,32 @@ void main() {
     expect(f['진행자'], '홍길동');
     expect(f['기록자'], '김철수');
   });
+
+  test('HWP 회의 내용에는 말한 사람 표시(참석자·회의 진행자 등)를 적지 않는다', () {
+    expect(stripSpeakerLabel('회의 진행자: 토요일에 보여 드려야 함'), '토요일에 보여 드려야 함');
+    expect(stripSpeakerLabel('참석자: 백엔드가 먼저 끝나야 함'), '백엔드가 먼저 끝나야 함');
+    expect(stripSpeakerLabel('관장님(진행자 전달): 서버비 이야기는 그만'), '서버비 이야기는 그만');
+    expect(stripSpeakerLabel('화자 1：좋아요'), '좋아요');
+    expect(stripSpeakerLabel('금요일 오후 11:59까지 완료'), '금요일 오후 11:59까지 완료');
+    expect(stripSpeakerLabel('라벨 없는 발언'), '라벨 없는 발언');
+
+    final m = Meeting(
+      id: 'm',
+      title: 't',
+      status: MeetingStatus.completed,
+      createdAt: DateTime(2026, 12, 15),
+      agendaItems: [
+        AgendaItem(
+          agenda: '일정',
+          order: 0,
+          speakerPoints: const ['회의 진행자: QA를 미리 해야 함', '참석자: 목요일까지 끝냄'],
+        ),
+      ],
+    );
+    final content = berserkerHwpFields(m)['회의 내용']!;
+    expect(content, contains('- QA를 미리 해야 함'));
+    expect(content, contains('- 목요일까지 끝냄'));
+    expect(content, isNot(contains('진행자')));
+    expect(content, isNot(contains('참석자')));
+  });
 }
