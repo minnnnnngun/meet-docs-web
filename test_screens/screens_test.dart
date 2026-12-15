@@ -133,6 +133,7 @@ void main() {
     String location, {
     Size size = const Size(1440, 960),
     bool signedIn = true,
+    bool verified = true,
     bool guest = false,
     String? tapText,
     bool dark = false,
@@ -145,7 +146,11 @@ void main() {
     final db = await _seed();
     final auth = MockFirebaseAuth(
       signedIn: signedIn,
-      mockUser: MockUser(email: 'member@example.com', uid: 'u1'),
+      mockUser: MockUser(
+        email: 'member@example.com',
+        uid: 'u1',
+        isEmailVerified: verified,
+      ),
     );
     late GoRouter router;
     await tester.pumpWidget(
@@ -292,6 +297,10 @@ void main() {
   );
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
+  testWidgets(
+    'dark-verify',
+    (t) => shoot(t, 'dark-verify', '/verify-email', verified: false, dark: true),
+  );
   testWidgets(
     'dark-signup',
     (t) => shoot(t, 'dark-signup', '/signup', signedIn: false, dark: true),

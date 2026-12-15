@@ -66,6 +66,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       if (_signUp) {
         await repo.signUpWithEmail(email, password);
+        ref.read(verificationSentAtProvider.notifier).state = DateTime.now();
         _say('$email 로 인증 메일을 보냈어요. 메일의 링크를 누르면 팀원 기능을 쓸 수 있어요(스팸함도 확인해 주세요).');
       } else {
         await repo.signInWithEmail(email, password);

@@ -19,6 +19,33 @@ void main() {
       expect(authRedirect(AuthStatus.guest, Uri.parse(signupPath)), '/');
     });
 
+    test('이메일 인증 전이면 어디로 가든 인증 화면으로', () {
+      expect(
+        authRedirect(AuthStatus.unverified, Uri.parse('/history')),
+        verifyEmailPath,
+      );
+      expect(
+        authRedirect(AuthStatus.unverified, Uri.parse(signupPath)),
+        verifyEmailPath,
+      );
+      expect(
+        authRedirect(AuthStatus.unverified, Uri.parse(verifyEmailPath)),
+        isNull,
+      );
+    });
+
+    test('인증 화면: 로그아웃이면 로그인으로, 인증을 마치면 홈으로', () {
+      expect(
+        authRedirect(AuthStatus.signedOut, Uri.parse(verifyEmailPath)),
+        loginPath,
+      );
+      expect(
+        authRedirect(AuthStatus.teamMember, Uri.parse(verifyEmailPath)),
+        '/',
+      );
+      expect(authRedirect(AuthStatus.guest, Uri.parse(verifyEmailPath)), '/');
+    });
+
     test('로그인 화면은 그대로', () {
       expect(go(AuthStatus.signedOut, '/login'), isNull);
       expect(go(AuthStatus.signedOut, '/login?from=%2Fhistory'), isNull);

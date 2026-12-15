@@ -22,7 +22,6 @@ import '../../template/provider/template_provider.dart';
 import '../../todo/model/todo_entry.dart';
 import '../dashboard.dart';
 import 'guest_banner.dart';
-import 'verify_email_banner.dart';
 import '../../../shared/widgets/motion.dart';
 import '../../../shared/widgets/rising_arrows.dart';
 import '../../../core/network/error_message.dart';
@@ -58,7 +57,6 @@ class HomeScreen extends ConsumerWidget {
     final main = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const VerifyEmailBanner(),
         const GuestBanner(),
         _StatsRow(
           stats: dashboardStats(meetings, todos),

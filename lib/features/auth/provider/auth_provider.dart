@@ -19,6 +19,11 @@ final authStatusProvider = StreamProvider<AuthStatus>((ref) {
   final db = ref.watch(firestoreProvider);
   return auth.authStateChanges().asyncMap((User? user) async {
     if (user == null) return AuthStatus.signedOut;
+    // 인증 메일을 확인하고 나면 currentUser가 새 정보를 갖는다(reload 뒤).
+    final current = auth.currentUser ?? user;
+    if (current.email != null && !current.emailVerified) {
+      return AuthStatus.unverified;
+    }
     try {
       await db.doc('config/team').get();
       return AuthStatus.teamMember;
@@ -30,6 +35,9 @@ final authStatusProvider = StreamProvider<AuthStatus>((ref) {
     }
   });
 });
+
+/// 인증 메일을 마지막으로 보낸 때(가입 또는 다시 보내기). 다시 보내기를 60초 막는 데 쓴다.
+final verificationSentAtProvider = StateProvider<DateTime?>((ref) => null);
 
 /// 지금 로그인한 사람의 데이터 공간. 팀원은 팀 공간, 그 외는 자기 공간.
 final dataScopeProvider = Provider<DataScope>((ref) {

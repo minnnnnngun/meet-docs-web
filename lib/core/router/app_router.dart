@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/provider/auth_provider.dart';
 import '../../features/auth/view/login_screen.dart';
 import '../../features/auth/view/signup_screen.dart';
+import '../../features/auth/view/verify_email_screen.dart';
 import 'auth_redirect.dart';
 import '../../features/home/view/home_screen.dart';
 import '../../features/meeting/view/result_screen.dart';
@@ -58,6 +59,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: signupPath,
         pageBuilder: (context, state) => _page(const SignupScreen()),
+      ),
+      GoRoute(
+        path: verifyEmailPath,
+        pageBuilder: (context, state) => _page(const VerifyEmailScreen()),
       ),
       GoRoute(
         path: '/',
