@@ -58,7 +58,7 @@ void main() {
         Float32List(seconds * rate)..fillRange(0, seconds * rate, 0.5);
 
     test('목표 지점 근처의 조용한 구간에서 자르고 빈틈 없이 이어진다', () {
-      // 600초 음성, 297~298초에만 조용한 구간
+      // 600초 음성, 297~298초에만 조용한 구간(목표 300초에서 5초 안)
       final s = loud(600)..fillRange(297 * rate, 298 * rate, 0);
       final r = quietChunkRanges(s, rate, 2);
       expect(r, hasLength(2));

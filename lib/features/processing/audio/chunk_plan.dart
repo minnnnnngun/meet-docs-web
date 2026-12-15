@@ -8,7 +8,7 @@ const minChunkSeconds = 90;
 const maxChunkSeconds = 420;
 
 /// 자를 자리를 찾을 때 목표 지점 앞뒤로 살펴보는 범위(초).
-const cutSearchSeconds = 8;
+const cutSearchSeconds = 5;
 
 /// 전체 샘플을 [chunkSeconds] 단위의 (시작, 끝) 범위로 나눈다.
 List<(int, int)> chunkRanges(
