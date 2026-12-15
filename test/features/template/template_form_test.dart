@@ -153,7 +153,6 @@ void main() {
     expect(guessHwpFieldKind('장 소'), HwpFieldKind.place);
     expect(guessHwpFieldKind('진행자'), HwpFieldKind.host);
     expect(guessHwpFieldKind('기록자'), HwpFieldKind.recorder);
-    expect(guessHwpFieldKind('진행 사항'), HwpFieldKind.completed);
     expect(guessHwpFieldKind('비고'), HwpFieldKind.none);
   });
 }

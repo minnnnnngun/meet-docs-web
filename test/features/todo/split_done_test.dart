@@ -41,12 +41,18 @@ void main() {
     expect(item.actionCheckedTime(1), isNull);
   });
 
-  test('회의록의 한 일은 안건마다가 아니라 맨 아래 한 칸에 모인다', () {
+  test('회의록에는 한 일·할 일을 적지 않는다', () {
     final md = MeetingMinutesLayout([
-      AgendaItem(agenda: '배포', order: 0, completedItems: ['서버 세팅']),
-      AgendaItem(agenda: '디자인', order: 1, completedItems: ['색 정리']),
+      AgendaItem(
+        agenda: '배포',
+        order: 0,
+        completedItems: ['서버 세팅'],
+        actionItems: ['QA 요청'],
+      ),
     ]).toMarkdown();
-    expect('**한 일**'.allMatches(md), isEmpty);
-    expect(md.trimRight(), endsWith('## 한 일\n\n- 서버 세팅\n- 색 정리'));
+    expect(md, isNot(contains('한 일')));
+    expect(md, isNot(contains('할 일')));
+    expect(md, isNot(contains('서버 세팅')));
+    expect(md, isNot(contains('QA 요청')));
   });
 }

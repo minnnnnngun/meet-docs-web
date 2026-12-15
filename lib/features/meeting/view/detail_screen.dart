@@ -9,7 +9,6 @@ import '../../../core/utils/clock_provider.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/motion.dart';
-import '../../../shared/widgets/todo_check.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/app_modal.dart';
 import '../../../shared/widgets/safe_markdown.dart';
@@ -22,7 +21,6 @@ import '../export/minutes_exporter.dart';
 import 'fixed_meeting_minutes.dart';
 
 part 'detail_incomplete_notice.dart';
-part 'detail_action_checklist.dart';
 part 'detail_save_section.dart';
 part 'detail_raw_text_section.dart';
 
@@ -97,13 +95,6 @@ class DetailScreen extends ConsumerWidget {
                   FixedMeetingMinutes(
                     items: meeting.agendaItems,
                     sectionTitles: meeting.sectionTitles,
-                    buildActions: (item) => item.id.isEmpty
-                        ? null
-                        : _ActionChecklist(
-                            key: ValueKey(item.id),
-                            item: item,
-                            meetingId: meetingId,
-                          ),
                   )
                 else
                   _IncompleteNotice(

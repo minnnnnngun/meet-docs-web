@@ -83,10 +83,9 @@ void main() {
       hwpFieldsFor(m, const {
         '회의명': HwpFieldKind.title,
         '결정 사항': HwpFieldKind.decisions,
-        '진행 사항': HwpFieldKind.completed,
         '장소': HwpFieldKind.none,
       }),
-      {'회의명': '주간 회의', '결정 사항': '1. 배포: 금요일', '진행 사항': '- 서버 세팅'},
+      {'회의명': '주간 회의', '결정 사항': '1. 배포: 금요일'},
     );
   });
 

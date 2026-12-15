@@ -273,16 +273,6 @@ class _AgendaEditCardState extends State<_AgendaEditCard> {
                     set: (v) => d.speakerPoints = v,
                   ),
                   _field(
-                    label: '한 일',
-                    initial: d.completed,
-                    set: (v) => d.completed = v,
-                  ),
-                  _field(
-                    label: '할 일',
-                    initial: d.actions,
-                    set: (v) => d.actions = v,
-                  ),
-                  _field(
                     label: '결론',
                     initial: d.decision,
                     set: (v) => d.decision = v,

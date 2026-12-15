@@ -34,7 +34,7 @@ bool _isNotice(String title) {
 
 /// 회의에서 HWP 칸 종류마다 채울 글을 만든다.
 /// 안건 제목이 '기타 / 알림'인 항목은 알림 칸으로, 나머지는 안건으로 본다.
-/// 할 일은 HWP에 적지 않는다.
+/// 할 일·한 일은 HWP에 적지 않는다(할 일은 할 일 페이지에서만 본다).
 Map<HwpFieldKind, String> hwpFieldValues(Meeting m) {
   final sorted = m.agendaItems.indexed.toList()
     ..sort((a, b) {
@@ -79,11 +79,6 @@ Map<HwpFieldKind, String> hwpFieldValues(Meeting m) {
     HwpFieldKind.content: content.join('\n'),
     HwpFieldKind.summary: summary.join('\n'),
     HwpFieldKind.decisions: decisions.join('\n'),
-    HwpFieldKind.completed: [
-      for (final item in sorted)
-        for (final c in item.$2.completedItems)
-          if (_line(c).isNotEmpty) '- ${_line(c)}',
-    ].join('\n'),
     HwpFieldKind.notice: [
       for (final item in notice) ..._details(item),
     ].join('\n'),

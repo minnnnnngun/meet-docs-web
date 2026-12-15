@@ -41,7 +41,7 @@ void main() {
     expect(ascii.decode(bytes.sublist(0, 4)), '%PDF');
   });
 
-  test('toDocx의 본문에 제목·안건·할 일이 들어 있고 특수문자를 이스케이프한다', () {
+  test('toDocx의 본문에 제목·안건이 들어 있고(할 일은 빼고) 특수문자를 이스케이프한다', () {
     final zip = ZipDecoder().decodeBytes(MinutesExporter.toDocx(meeting));
     for (final name in [
       '[Content_Types].xml',
@@ -54,7 +54,7 @@ void main() {
     expect(xml, contains('R&amp;D &lt;주간&gt; 회의'));
     expect(xml, contains('예산'));
     expect(xml, contains('A안 채택'));
-    expect(xml, contains('견적 받기'));
+    expect(xml, isNot(contains('견적 받기')));
     expect(xml, isNot(contains('R&D')));
   });
 

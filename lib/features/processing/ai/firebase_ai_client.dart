@@ -57,7 +57,6 @@ class FirebaseAiClient implements AiClient {
         'discussions': _strings,
         'speakerPoints': _strings,
         'decision': Schema.string(nullable: true),
-        'completedItems': _strings,
         'actionItems': _strings,
       },
       optionalProperties: ['content', 'decision'],

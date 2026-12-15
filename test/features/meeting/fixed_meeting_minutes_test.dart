@@ -69,7 +69,8 @@ void main() {
     final markdown = layout.toMarkdown();
     expect(markdown, contains('1. 배포\n2. 비용 \\#1\n3. 교육'));
     expect(markdown, contains('설정 확인 \\#\\# 가짜 제목'));
-    expect(markdown, contains('- [x] 점검 완료\n- [ ] 문서 검토'));
+    // 할 일은 회의록에 적지 않는다(할 일 페이지에서만 본다).
+    expect(markdown, isNot(contains('점검 완료')));
     expect(
       RegExp(r'^### 결론$', multiLine: true).allMatches(markdown),
       hasLength(3),
@@ -146,7 +147,7 @@ void main() {
 ''');
   });
 
-  testWidgets('좁은 화면에서 결론 세 칸과 기존 할 일 동작을 표시한다', (tester) async {
+  testWidgets('좁은 화면에서 결론 세 칸을 표시하고 할 일은 보이지 않는다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final item = AgendaItem(
@@ -155,18 +156,11 @@ void main() {
       order: 1,
       actionItems: ['확인하기'],
     );
-    var called = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: FixedMeetingMinutes(
-              items: [item],
-              buildActions: (row) => TextButton(
-                onPressed: () => called = identical(row, item),
-                child: const Text('확인하기'),
-              ),
-            ),
+            child: FixedMeetingMinutes(items: [item]),
           ),
         ),
       ),
@@ -174,8 +168,8 @@ void main() {
     expect(find.text('회의 안건'), findsOneWidget);
     expect(find.text('결론'), findsNWidgets(3));
     expect(find.text('기타'), findsOneWidget);
-    await tester.tap(find.text('확인하기'));
-    expect(called, isTrue);
+    // 할 일은 할 일 페이지에서만 보인다.
+    expect(find.textContaining('확인하기'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -88,7 +88,7 @@ String analyzePrompt(
     ..writeln()
     ..writeln('각 항목 필드: agenda(안건 제목), content(요약), discussions(논의 내용 목록),')
     ..writeln('speakerPoints(화자별 주요 발언 목록), decision(결론, 없으면 null),')
-    ..writeln('completedItems(이미 끝낸 일 목록), actionItems(앞으로 할 일 목록).')
+    ..writeln('actionItems(앞으로 할 일 목록).')
     ..writeln('agenda에는 주제 이름만 쓰고 "안건 1:", "1." 같은 번호 머리말은 붙이지 마세요.')
     ..writeln('원문에 없는 내용은 지어내지 마세요.')
     ..writeln()

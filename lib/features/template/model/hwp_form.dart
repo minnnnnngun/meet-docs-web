@@ -11,7 +11,6 @@ enum HwpFieldKind {
   content('회의 내용'),
   summary('안건 1~3 요약'),
   decisions('결론 모음'),
-  completed('한 일'),
   notice('기타 / 알림');
 
   const HwpFieldKind(this.label);
@@ -41,7 +40,6 @@ HwpFieldKind guessHwpFieldKind(String label) {
   if (has(['회의명', '제목', '주제'])) return HwpFieldKind.title;
   if (has(['협의', '요약', '결과'])) return HwpFieldKind.summary;
   if (has(['결론', '결정'])) return HwpFieldKind.decisions;
-  if (has(['한일', '완료', '진행사항', '추진'])) return HwpFieldKind.completed;
   if (has(['기타', '알림', '공지', '건의'])) return HwpFieldKind.notice;
   if (has(['안건'])) return HwpFieldKind.agenda;
   if (has(['내용'])) return HwpFieldKind.content;

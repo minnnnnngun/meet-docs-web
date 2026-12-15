@@ -9,12 +9,10 @@ class FixedMeetingMinutes extends StatelessWidget {
     super.key,
     required this.items,
     this.sectionTitles = const [],
-    this.buildActions,
   });
 
   final List<AgendaItem> items;
   final List<String> sectionTitles;
-  final Widget? Function(AgendaItem)? buildActions;
 
   @override
   Widget build(BuildContext context) {
@@ -63,11 +61,6 @@ class FixedMeetingMinutes extends StatelessWidget {
             ],
           ],
         ),
-        if (minutes.completed.isNotEmpty)
-          _MinutesSection(
-            title: '한 일',
-            children: [_MinutesList(label: '', items: minutes.completed)],
-          ),
       ],
     );
   }
@@ -82,13 +75,6 @@ class FixedMeetingMinutes extends StatelessWidget {
       _MinutesList(label: '주요 의견', items: item.discussions),
     if (item.speakerPoints.isNotEmpty)
       _MinutesList(label: '발언자별 정리', items: item.speakerPoints),
-    if (item.actionItems.isNotEmpty)
-      buildActions?.call(item) ??
-          _MinutesList(
-            label: '할 일',
-            items: item.actionItems,
-            checked: item.isActionChecked,
-          ),
   ];
 }
 
@@ -154,11 +140,10 @@ class _Conclusion extends StatelessWidget {
 }
 
 class _MinutesList extends StatelessWidget {
-  const _MinutesList({required this.label, required this.items, this.checked});
+  const _MinutesList({required this.label, required this.items});
 
   final String label;
   final List<String> items;
-  final bool Function(int)? checked;
 
   @override
   Widget build(BuildContext context) {
@@ -169,19 +154,11 @@ class _MinutesList extends StatelessWidget {
         children: [
           if (label.isNotEmpty)
             Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-          for (final (index, item) in items.indexed)
+          for (final item in items)
             if (item.trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '• $item',
-                  style: TextStyle(
-                    height: 1.4,
-                    decoration: checked?.call(index) == true
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                ),
+                child: Text('• $item', style: TextStyle(height: 1.4)),
               ),
         ],
       ),
