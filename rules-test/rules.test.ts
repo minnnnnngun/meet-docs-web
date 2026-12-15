@@ -253,6 +253,8 @@ describe('게스트(팀원 아님) 공간', () => {
     await assertSucceeds(updateDoc(m, { rawText: 'x'.repeat(1000) }));
     await assertFails(updateDoc(m, { rawText: 'x'.repeat(400001) }));
     await assertFails(updateDoc(m, { title: 'x'.repeat(201) }));
+    await assertSucceeds(updateDoc(m, { place: '3층', host: '홍길동', recorder: '김철수' }));
+    await assertFails(updateDoc(m, { place: 'x'.repeat(201) }));
     const a = doc(db, `users/u3/meetings/${id}/agendaItems/a`);
     await assertSucceeds(setDoc(a, { agenda: '예산', content: '내용' }));
     await assertFails(setDoc(a, { agenda: 'x'.repeat(301) }));

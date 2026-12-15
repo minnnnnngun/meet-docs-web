@@ -193,6 +193,24 @@ class MeetingRepository {
   Future<void> updateRawText(String id, String rawText) =>
       _meetings.doc(id).update({'rawText': rawText, ..._touch});
 
+  /// HWP 양식에 쓸 장소·진행자·기록자·참석자를 저장한다(빈 값은 지운다).
+  Future<void> updateHwpInfo(
+    String id, {
+    required String place,
+    required String host,
+    required String recorder,
+    required String participants,
+  }) {
+    Object value(String v) => v.trim().isEmpty ? FieldValue.delete() : v.trim();
+    return _meetings.doc(id).update({
+      'place': value(place),
+      'host': value(host),
+      'recorder': value(recorder),
+      'participants': value(participants),
+      ..._touch,
+    });
+  }
+
   Future<void> rename(String id, String title) =>
       _meetings.doc(id).update({'title': title, ..._touch});
 

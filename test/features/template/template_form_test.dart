@@ -150,6 +150,10 @@ void main() {
     expect(guessHwpFieldKind('시설과의협의사항'), HwpFieldKind.summary);
     expect(guessHwpFieldKind('기타 / 알림'), HwpFieldKind.notice);
     expect(guessHwpFieldKind('결정 사항'), HwpFieldKind.decisions);
-    expect(guessHwpFieldKind('장 소'), HwpFieldKind.none);
+    expect(guessHwpFieldKind('장 소'), HwpFieldKind.place);
+    expect(guessHwpFieldKind('진행자'), HwpFieldKind.host);
+    expect(guessHwpFieldKind('기록자'), HwpFieldKind.recorder);
+    expect(guessHwpFieldKind('진행 사항'), HwpFieldKind.completed);
+    expect(guessHwpFieldKind('비고'), HwpFieldKind.none);
   });
 }

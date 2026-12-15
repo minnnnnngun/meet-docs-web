@@ -22,6 +22,11 @@ class Meeting {
   final String? rawText;
   final String? participants;
 
+  /// HWP 양식의 장소·진행자·기록자 칸(녹음으로는 알 수 없어 내려받을 때 묻는다).
+  final String? place;
+  final String? host;
+  final String? recorder;
+
   /// 참석자 이름 목록(쉼표로 저장된 [participants]를 나눈 것).
   List<String> get participantList => (participants ?? '')
       .split(',')
@@ -45,6 +50,9 @@ class Meeting {
     this.durationSec,
     this.rawText,
     this.participants,
+    this.place,
+    this.host,
+    this.recorder,
     this.updatedAt,
     this.agendaItems = const [],
   });
@@ -70,6 +78,9 @@ class Meeting {
       durationSec: d['durationSec'] as int?,
       rawText: d['rawText'] as String?,
       participants: d['participants'] as String?,
+      place: d['place'] as String?,
+      host: d['host'] as String?,
+      recorder: d['recorder'] as String?,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       // 필드는 있는데 비어 있으면 서버 시각을 기다리는 중(방금 쓴 것) — 지금으로 본다.
       updatedAt:
@@ -94,7 +105,14 @@ class Meeting {
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
-  Meeting copyWith({String? title, List<AgendaItem>? agendaItems}) => Meeting(
+  Meeting copyWith({
+    String? title,
+    List<AgendaItem>? agendaItems,
+    String? participants,
+    String? place,
+    String? host,
+    String? recorder,
+  }) => Meeting(
     id: id,
     title: title ?? this.title,
     status: status,
@@ -105,7 +123,10 @@ class Meeting {
     audioFileName: audioFileName,
     durationSec: durationSec,
     rawText: rawText,
-    participants: participants,
+    participants: participants ?? this.participants,
+    place: place ?? this.place,
+    host: host ?? this.host,
+    recorder: recorder ?? this.recorder,
     createdAt: createdAt,
     updatedAt: updatedAt,
     agendaItems: agendaItems ?? this.agendaItems,

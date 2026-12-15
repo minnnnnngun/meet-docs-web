@@ -4,6 +4,9 @@ enum HwpFieldKind {
   date('일시'),
   title('회의 제목'),
   participants('참석자'),
+  place('장소'),
+  host('진행자'),
+  recorder('기록자'),
   agenda('안건 목록'),
   content('회의 내용'),
   summary('안건 1~3 요약'),
@@ -32,6 +35,9 @@ HwpFieldKind guessHwpFieldKind(String label) {
   bool has(List<String> words) => words.any(t.contains);
   if (has(['일시', '날짜', '일자', '시간'])) return HwpFieldKind.date;
   if (has(['참석', '참여', '출석', '참가'])) return HwpFieldKind.participants;
+  if (has(['장소', '위치'])) return HwpFieldKind.place;
+  if (has(['진행자', '사회', '주관'])) return HwpFieldKind.host;
+  if (has(['기록', '서기', '작성자'])) return HwpFieldKind.recorder;
   if (has(['회의명', '제목', '주제'])) return HwpFieldKind.title;
   if (has(['협의', '요약', '결과'])) return HwpFieldKind.summary;
   if (has(['결론', '결정'])) return HwpFieldKind.decisions;
@@ -42,9 +48,12 @@ HwpFieldKind guessHwpFieldKind(String label) {
   return HwpFieldKind.none;
 }
 
-/// 내장 버서커 양식의 칸 설정(장소·진행자·기록자는 비워 둔다).
+/// 내장 버서커 양식의 칸 설정.
 const berserkerHwpFieldKinds = {
   '일시': HwpFieldKind.date,
+  '장소': HwpFieldKind.place,
+  '진행자': HwpFieldKind.host,
+  '기록자': HwpFieldKind.recorder,
   '참석자': HwpFieldKind.participants,
   '안건': HwpFieldKind.agenda,
   '회의내용': HwpFieldKind.content,

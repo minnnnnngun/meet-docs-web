@@ -47,7 +47,12 @@ function findTable(doc) {
       try {
         const dims = JSON.parse(doc.getTableDimensions(0, para, control));
         if (!best || dims.cellCount > best.cellCount) {
-          best = { para, control, cellCount: dims.cellCount };
+          best = {
+            para,
+            control,
+            cellCount: dims.cellCount,
+            colCount: dims.colCount,
+          };
         }
       } catch (_) {
         // 표가 아닌 컨트롤(구역·단 정의 등)이거나 컨트롤이 더 없다.
@@ -82,14 +87,39 @@ function writeCell(doc, t, cell, text) {
   });
 }
 
+// 표 맨 윗줄을 가로로 꽉 채운 제목 칸(글이 있는 것). 없으면 -1.
+function titleCell(doc, t) {
+  for (let cell = 0; cell < t.cellCount; cell++) {
+    const info = JSON.parse(doc.getCellInfo(0, t.para, t.control, cell));
+    if (info.row > 0) break;
+    if (info.colSpan >= t.colCount && cellText(doc, t, cell).trim() !== '') {
+      return cell;
+    }
+  }
+  return -1;
+}
+
+// 제목 칸의 글을 바꾼다. 첫 문단의 글자 서식(글꼴·크기)을 그대로 쓴다.
+function replaceCellText(doc, t, cell, text) {
+  const count = doc.getCellParagraphCount(0, t.para, t.control, cell);
+  for (let p = count - 1; p >= 0; p--) {
+    const len = doc.getCellParagraphLength(0, t.para, t.control, cell, p);
+    if (len > 0) doc.deleteTextInCell(0, t.para, t.control, cell, p, 0, len);
+  }
+  doc.insertTextInCell(0, t.para, t.control, cell, 0, 0, text);
+}
+
 // 이름 칸(글이 있고 바로 오른쪽 칸이 비어 있는 칸)의 이름 목록을 JSON 배열로.
+// 맨 위 제목 칸은 이름 칸이 아니다.
 export async function scanHwp(bytes) {
   await loadEngine();
   const doc = open(bytes);
   try {
     const t = findTable(doc);
+    const title = titleCell(doc, t);
     const labels = [];
     for (let cell = 0; cell + 1 < t.cellCount; cell++) {
+      if (cell === title) continue;
       const label = cellText(doc, t, cell).replace(/\s+/g, ' ').trim();
       if (!label || cellText(doc, t, cell + 1).trim() !== '') continue;
       if (!labels.some((l) => norm(l) === norm(label))) labels.push(label);
@@ -102,7 +132,8 @@ export async function scanHwp(bytes) {
 
 // fields: {"일시": "...", "참석자": "...", ...} — 키는 양식 왼쪽 칸 이름(공백 무시).
 // 이름 칸 바로 오른쪽 칸에 값을 쓴다. form을 주지 않으면 기본(버서커) 양식.
-export async function fillHwp(fieldsJson, form) {
+// title을 주면 표 맨 위 제목 칸의 글을 그것으로 바꾼다.
+export async function fillHwp(fieldsJson, form, title) {
   await loadEngine();
   const bytes = form ?? (await loadDefaultForm());
   const fields = JSON.parse(fieldsJson);
@@ -110,7 +141,9 @@ export async function fillHwp(fieldsJson, form) {
   const doc = open(bytes);
   try {
     const t = findTable(doc);
+    const titleIdx = titleCell(doc, t);
     for (let cell = 0; cell + 1 < t.cellCount; cell++) {
+      if (cell === titleIdx) continue;
       const key = norm(cellText(doc, t, cell));
       const value = wanted.get(key);
       if (value == null || value === '') continue;
@@ -118,6 +151,7 @@ export async function fillHwp(fieldsJson, form) {
       writeCell(doc, t, cell + 1, value);
       wanted.delete(key);
     }
+    if (title && titleIdx >= 0) replaceCellText(doc, t, titleIdx, title);
     return doc.exportHwp();
   } finally {
     doc.free();

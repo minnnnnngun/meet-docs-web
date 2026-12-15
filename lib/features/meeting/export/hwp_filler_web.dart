@@ -10,6 +10,7 @@ extension type _HwpModule._(JSObject _) implements JSObject {
   external JSPromise<JSUint8Array> fillHwp(
     JSString fieldsJson, [
     JSUint8Array? form,
+    JSString? title,
   ]);
   external JSPromise<JSString> scanHwp(JSUint8Array form);
 }
@@ -34,11 +35,17 @@ Future<T> _withModule<T>(Future<T> Function(_HwpModule m) run) async {
 }
 
 /// HWP 양식의 칸을 채운다. [form]이 없으면 내장 버서커 회의록 양식.
-Future<Uint8List> fillHwpForm(Map<String, String> fields, {Uint8List? form}) =>
-    _withModule((m) async {
-      final bytes = await m.fillHwp(jsonEncode(fields).toJS, form?.toJS).toDart;
-      return bytes.toDart;
-    });
+/// [title]이 있으면 표 맨 위 제목 칸의 글을 바꾼다.
+Future<Uint8List> fillHwpForm(
+  Map<String, String> fields, {
+  Uint8List? form,
+  String? title,
+}) => _withModule((m) async {
+  final bytes = await m
+      .fillHwp(jsonEncode(fields).toJS, form?.toJS, title?.toJS)
+      .toDart;
+  return bytes.toDart;
+});
 
 /// HWP 양식에서 이름 칸(오른쪽 칸이 비어 있는 칸) 목록을 읽는다.
 Future<List<String>> scanHwpForm(Uint8List form) => _withModule((m) async {

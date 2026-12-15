@@ -39,9 +39,9 @@ void main() {
     expect(f['안건'], '1. 배포 일정\n2. 디자인 개선\n3. 서버 도입\n4. 네 번째 안건');
     expect(
       f['회의내용'],
-      '1. 배포 일정\n금요일 배포를 논의했다.\n- 테스트 먼저\n→ 결론: 금요일 배포\n\n'
-      '2. 디자인 개선\n색 통일\n\n3. 서버 도입\n→ 결론: 다음 달 구매\n\n'
-      '4. 네 번째 안건\n요약 제외',
+      '가. 배포 일정\n금요일 배포를 논의했다.\n- 테스트 먼저\n→ 결론: 금요일 배포\n\n'
+      '나. 디자인 개선\n색 통일\n\n다. 서버 도입\n→ 결론: 다음 달 구매\n\n'
+      '라. 네 번째 안건\n요약 제외',
     );
     // 한 일·할 일은 적지 않는다.
     expect(f.values.join(), isNot(contains('할 일')));
@@ -88,5 +88,38 @@ void main() {
       }),
       {'회의명': '주간 회의', '결정 사항': '1. 배포: 금요일', '진행 사항': '- 서버 세팅'},
     );
+  });
+
+  test('HWP 맨 위 제목 칸에는 회의 제목, 비었으면 양식 글을 그대로', () {
+    expect(hwpTitle(meeting(const [])), '주간 회의');
+    final blank = Meeting(
+      id: 'x',
+      title: '  ',
+      status: MeetingStatus.completed,
+      createdAt: DateTime(2026),
+    );
+    expect(hwpTitle(blank), isNull);
+  });
+
+  test('회의 내용 번호는 가, 나, 다 … 하 다음은 가1', () {
+    expect([for (var i = 0; i < 3; i++) hangulMark(i)], ['가', '나', '다']);
+    expect(hangulMark(13), '하');
+    expect(hangulMark(14), '가1');
+  });
+
+  test('장소·진행자·기록자는 회의에 저장한 값으로 채운다', () {
+    final m = Meeting(
+      id: 'm',
+      title: 't',
+      status: MeetingStatus.completed,
+      createdAt: DateTime(2026),
+      place: '3층 회의실',
+      host: '홍길동',
+      recorder: '김철수',
+    );
+    final f = berserkerHwpFields(m);
+    expect(f['장소'], '3층 회의실');
+    expect(f['진행자'], '홍길동');
+    expect(f['기록자'], '김철수');
   });
 }

@@ -32,6 +32,9 @@ service cloud.firestore {
       return d.keys().size() <= 30
         && maxLen(d, 'title', 200)
         && maxLen(d, 'participants', 1000)
+        && maxLen(d, 'place', 200)
+        && maxLen(d, 'host', 200)
+        && maxLen(d, 'recorder', 200)
         && maxLen(d, 'rawText', 400000);
     }
 

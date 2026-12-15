@@ -9,8 +9,10 @@ import '../../../core/utils/web_download.dart';
 import '../../template/model/template_model.dart';
 import '../../template/provider/template_provider.dart';
 import '../model/meeting_model.dart';
+import '../provider/meeting_provider.dart';
 import 'berserker_hwp.dart';
 import 'hwp_filler.dart';
+import 'hwp_info_dialog.dart';
 import 'minutes_exporter.dart';
 
 /// hwp: 회의 템플릿의 HWP 양식(없으면 내장 버서커 양식)에 채운 한글 파일.
@@ -46,8 +48,9 @@ Future<MinutesFile> buildMinutesFile(
         ? await fillHwpForm(
             hwpFieldsFor(m, template.hwpFields),
             form: template.hwpForm,
+            title: hwpTitle(m),
           )
-        : await fillHwpForm(berserkerHwpFields(m)),
+        : await fillHwpForm(berserkerHwpFields(m), title: hwpTitle(m)),
     name: MinutesExporter.fileName(m, 'hwp'),
     mimeType: 'application/x-hwp',
   ),
@@ -65,14 +68,48 @@ Template? meetingTemplate(WidgetRef ref, Meeting m) {
 }
 
 /// 회의록 파일을 만들어 내려받는다. 실패하면 스낵바로 알린다.
+/// HWP는 먼저 장소·진행자·기록자·참석자를 묻고, 입력한 값을 회의에 저장해
+/// 다음에 미리 채운다(저장에 실패해도 내려받기는 한다).
 Future<void> downloadMinutes(
   BuildContext context,
+  WidgetRef ref,
   Meeting m,
-  MinutesFormat format, {
-  Template? template,
-}) async {
+  MinutesFormat format,
+) async {
+  var meeting = m;
+  if (format == MinutesFormat.hwp) {
+    final info = await askHwpInfo(context, m);
+    if (info == null || !context.mounted) return;
+    meeting = m.copyWith(
+      place: info.place,
+      host: info.host,
+      recorder: info.recorder,
+      participants: info.participants,
+    );
+    if (info.place != (m.place ?? '') ||
+        info.host != (m.host ?? '') ||
+        info.recorder != (m.recorder ?? '') ||
+        info.participants != m.participantList.join(', ')) {
+      try {
+        await ref
+            .read(meetingRepositoryProvider)
+            .updateHwpInfo(
+              m.id,
+              place: info.place,
+              host: info.host,
+              recorder: info.recorder,
+              participants: info.participants,
+            );
+      } catch (_) {}
+    }
+  }
+  if (!context.mounted) return;
   try {
-    final f = await buildMinutesFile(m, format, template: template);
+    final f = await buildMinutesFile(
+      meeting,
+      format,
+      template: meetingTemplate(ref, meeting),
+    );
     downloadBytes(f.bytes, f.name, mimeType: f.mimeType);
   } catch (e) {
     if (context.mounted) {
@@ -116,12 +153,7 @@ class _MinutesDownloadButtonsState
 
   Future<void> _download(MinutesFormat format) async {
     setState(() => _busy = format);
-    await downloadMinutes(
-      context,
-      widget.meeting,
-      format,
-      template: meetingTemplate(ref, widget.meeting),
-    );
+    await downloadMinutes(context, ref, widget.meeting, format);
     if (mounted) setState(() => _busy = null);
   }
 

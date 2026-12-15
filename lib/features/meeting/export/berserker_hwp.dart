@@ -4,12 +4,27 @@ import '../model/meeting_model.dart';
 
 const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
+const _hangulMarks = '가나다라마바사아자차카타파하';
+
+/// 회의 내용 칸의 안건 번호: 가, 나, 다 … 하, 그다음은 가1, 나1 ….
+String hangulMark(int index) {
+  final mark = _hangulMarks[index % _hangulMarks.length];
+  final round = index ~/ _hangulMarks.length;
+  return round == 0 ? mark : '$mark$round';
+}
+
 /// "2026년 12월 15일 (화) 19:00"
 String hwpDateTime(DateTime d) {
   final l = d.toLocal();
   String two(int n) => n.toString().padLeft(2, '0');
   return '${l.year}년 ${l.month}월 ${l.day}일 (${_weekdays[l.weekday - 1]}) '
       '${two(l.hour)}:${two(l.minute)}';
+}
+
+/// HWP 양식 맨 위 제목 칸에 넣을 글: 회의 제목(비었으면 null이라 양식 글을 그대로 둔다).
+String? hwpTitle(Meeting m) {
+  final t = _line(m.title);
+  return t.isEmpty ? null : t;
 }
 
 bool _isNotice(String title) {
@@ -43,7 +58,7 @@ Map<HwpFieldKind, String> hwpFieldValues(Meeting m) {
     agenda.add(numbered);
     if (content.isNotEmpty) content.add('');
     content
-      ..add(numbered)
+      ..add('${hangulMark(i)}. $name')
       ..addAll(_details(item));
     if (i < 3) {
       final sentence = _summary(item);
@@ -57,6 +72,9 @@ Map<HwpFieldKind, String> hwpFieldValues(Meeting m) {
     HwpFieldKind.date: hwpDateTime(m.createdAt),
     HwpFieldKind.title: m.title.trim(),
     HwpFieldKind.participants: m.participantList.join(', '),
+    HwpFieldKind.place: _line(m.place ?? ''),
+    HwpFieldKind.host: _line(m.host ?? ''),
+    HwpFieldKind.recorder: _line(m.recorder ?? ''),
     HwpFieldKind.agenda: agenda.join('\n'),
     HwpFieldKind.content: content.join('\n'),
     HwpFieldKind.summary: summary.join('\n'),
