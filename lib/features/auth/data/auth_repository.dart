@@ -1,9 +1,20 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
+/// 메일의 링크를 누르면 Firebase 기본 페이지 대신 MeetDocs의 /auth-action 페이지가
+/// 코드를 받아 처리하게 한다(콘솔에서 작업 URL을 바꿀 수 없는 프로젝트용).
+ActionCodeSettings emailActionSettings(String origin) =>
+    ActionCodeSettings(url: '$origin/auth-action', handleCodeInApp: true);
+
 class AuthRepository {
-  AuthRepository(this._auth);
+  AuthRepository(this._auth, {String Function()? origin})
+    : _origin = origin ?? (() => Uri.base.origin);
 
   final FirebaseAuth _auth;
+
+  /// 지금 사이트 주소(예: https://meetdocs-team-1212.web.app).
+  final String Function() _origin;
+
+  ActionCodeSettings get _settings => emailActionSettings(_origin());
 
   /// 웹 전용: Google 계정 팝업 로그인. 매번 계정 선택 창을 띄워
   /// 권한 없는 계정에서 다른 계정으로 바꿀 수 있게 한다.
@@ -23,14 +34,14 @@ class AuthRepository {
       email: email,
       password: password,
     );
-    await cred.user?.sendEmailVerification();
+    await cred.user?.sendEmailVerification(_settings);
   }
 
   Future<void> sendPasswordReset(String email) =>
-      _auth.sendPasswordResetEmail(email: email);
+      _auth.sendPasswordResetEmail(email: email, actionCodeSettings: _settings);
 
   Future<void> resendVerification() async =>
-      _auth.currentUser?.sendEmailVerification();
+      _auth.currentUser?.sendEmailVerification(_settings);
 
   /// 메일의 링크를 누른 뒤 호출: 계정 정보와 로그인 토큰을 새로 받아
   /// 인증 여부를 반영한다. 인증됐으면 true.
