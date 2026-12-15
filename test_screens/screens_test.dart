@@ -359,6 +359,16 @@ void main() {
       dark: true,
     ),
   );
+  testWidgets(
+    'dark-password-changed',
+    (t) => shoot(
+      t,
+      'dark-password-changed',
+      '/password-changed?email=member@example.com',
+      signedIn: false,
+      dark: true,
+    ),
+  );
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
   testWidgets(
     'dark-verify',

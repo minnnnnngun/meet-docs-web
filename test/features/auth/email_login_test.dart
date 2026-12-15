@@ -248,9 +248,7 @@ void main() {
     expect(tester.widget<TextField>(field('이메일')).controller!.text, 'a@b.com');
   });
 
-  testWidgets('비밀번호를 바꾸고 로그인으로 돌아오면 처음 열어 둔 재설정 창에도 알린다', (
-    tester,
-  ) async {
+  testWidgets('비밀번호를 바꾸고 로그인으로 돌아오면 처음 열어 둔 재설정 창에도 알린다', (tester) async {
     await pump(tester, start: '$loginPath?reset=done&email=a%40b.com');
     expect(broadcast.sent, ['a@b.com']);
     expect(find.text('비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.'), findsOneWidget);

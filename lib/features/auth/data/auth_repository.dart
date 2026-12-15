@@ -1,12 +1,13 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 /// 이 프로젝트는 메일 템플릿의 작업 URL을 바꿀 수 없어서, 링크는 Firebase 기본 페이지가
-/// 처리한다. 대신 처리가 끝난 뒤 "계속" 버튼이 MeetDocs로 돌아오게 한다.
+/// 처리한다. 대신 처리가 끝난 뒤 "계속"은 짧은 완료 안내(/password-changed)로 가서,
+/// 처음 열어 둔 MeetDocs 창이 로그인으로 넘어가게 알린다.
 ActionCodeSettings resetPasswordSettings(String origin, String email) =>
     ActionCodeSettings(
       url: Uri.parse(
-        '$origin/login',
-      ).replace(queryParameters: {'reset': 'done', 'email': email}).toString(),
+        '$origin/password-changed',
+      ).replace(queryParameters: {'email': email}).toString(),
       handleCodeInApp: false,
     );
 

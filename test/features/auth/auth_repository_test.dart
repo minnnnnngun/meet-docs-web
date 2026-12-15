@@ -29,14 +29,14 @@ class _Auth extends Fake implements FirebaseAuth {
 }
 
 void main() {
-  test('재설정 메일: 기본 페이지에서 바꾼 뒤 "계속"을 누르면 MeetDocs 로그인으로 돌아온다', () async {
+  test('재설정 메일: 기본 페이지에서 바꾼 뒤 "계속"은 짧은 완료 안내 페이지로 간다', () async {
     final auth = _Auth();
     final repo = AuthRepository(auth, origin: () => 'https://x.web.app');
     await repo.sendPasswordReset('a@b.com');
     expect(auth.resetEmail, 'a@b.com');
     expect(
       auth.resetSettings?.url,
-      'https://x.web.app/login?reset=done&email=a%40b.com',
+      'https://x.web.app/password-changed?email=a%40b.com',
     );
     expect(auth.resetSettings?.handleCodeInApp, isFalse);
   });

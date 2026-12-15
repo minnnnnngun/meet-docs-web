@@ -37,6 +37,13 @@ void main() {
       );
     });
 
+    test('비밀번호 변경 완료 안내 페이지도 로그인 상태와 상관없이 열린다', () {
+      final uri = Uri.parse('$passwordChangedPath?email=a%40b.com');
+      for (final s in AuthStatus.values) {
+        expect(authRedirect(s, uri), isNull, reason: '$s');
+      }
+    });
+
     test('메일 링크 처리 페이지는 로그인 상태와 상관없이 열린다', () {
       final uri = Uri.parse('$authActionPath?mode=verifyEmail&oobCode=x');
       for (final s in AuthStatus.values) {
