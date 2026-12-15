@@ -117,4 +117,11 @@ class IndexedDbAudioCache implements AudioCache {
       await remove(id);
     }
   }
+
+  @override
+  Future<void> clear() async {
+    final tx = await _tx('readwrite');
+    await _result(tx.objectStore(_audio).clear());
+    await _result(tx.objectStore(_meta).clear());
+  }
 }

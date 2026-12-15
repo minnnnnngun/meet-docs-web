@@ -21,6 +21,9 @@ abstract class AudioCache {
 
   /// [maxAge]보다 오래된 음성을 지운다.
   Future<void> prune(Duration maxAge);
+
+  /// 전부 지운다(로그아웃할 때).
+  Future<void> clear();
 }
 
 /// 메모리 보관(테스트·브라우저 저장소를 못 쓸 때).
@@ -48,6 +51,9 @@ class MemoryAudioCache implements AudioCache {
     final cutoff = _now().subtract(maxAge);
     _items.removeWhere((_, v) => v.$2.isBefore(cutoff));
   }
+
+  @override
+  Future<void> clear() async => _items.clear();
 }
 
 final audioCacheProvider = Provider<AudioCache>((ref) => createAudioCache());

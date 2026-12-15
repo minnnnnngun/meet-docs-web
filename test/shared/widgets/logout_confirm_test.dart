@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,15 +7,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meet_docs_web/core/firebase/firebase_providers.dart';
 import 'package:meet_docs_web/core/theme/workspace_theme.dart';
+import 'package:meet_docs_web/features/processing/audio/audio_cache.dart';
 import 'package:meet_docs_web/shared/widgets/sidebar.dart';
 
 void main() {
   late MockFirebaseAuth auth;
+  late MemoryAudioCache cache;
 
   Future<void> openLogout(WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1440, 900);
     addTearDown(tester.view.reset);
+    cache = MemoryAudioCache();
+    await cache.put('m1', Uint8List.fromList([1, 2, 3]), 'a.mp3');
     auth = MockFirebaseAuth(
       signedIn: true,
       mockUser: MockUser(email: 'member@example.com', uid: 'u1'),
@@ -30,7 +36,10 @@ void main() {
     addTearDown(router.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [firebaseAuthProvider.overrideWithValue(auth)],
+        overrides: [
+          firebaseAuthProvider.overrideWithValue(auth),
+          audioCacheProvider.overrideWithValue(cache),
+        ],
         child: MaterialApp.router(
           theme: workspaceTheme(),
           routerConfig: router,
@@ -63,5 +72,19 @@ void main() {
     await tester.tap(find.text('로그아웃').last);
     await tester.pumpAndSettle();
     expect(auth.currentUser, isNull);
+  });
+
+  testWidgets('로그아웃하면 브라우저에 보관한 녹음도 지운다(공용 PC 대비)', (tester) async {
+    await openLogout(tester);
+    await tester.tap(find.text('로그아웃').last);
+    await tester.pumpAndSettle();
+    expect(await cache.has('m1'), isFalse);
+  });
+
+  testWidgets('취소하면 보관한 녹음은 그대로', (tester) async {
+    await openLogout(tester);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(await cache.has('m1'), isTrue);
   });
 }

@@ -63,6 +63,7 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
           child: Markdown(
             data: markdown,
+            sizedImageBuilder: blockedMarkdownImage,
             shrinkWrap: true,
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),

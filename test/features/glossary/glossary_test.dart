@@ -7,6 +7,14 @@ import 'package:meet_docs_web/features/glossary/glossary_repository.dart';
 import 'package:meet_docs_web/features/glossary/glossary_card.dart';
 
 void main() {
+  test('normalizeTerms: 최대 200개까지만 남긴다(보안 규칙 한도)', () {
+    final many = [for (var i = 0; i < 250; i++) 't$i'];
+    final out = normalizeTerms(many);
+    expect(out.length, 200);
+    expect(out.first, 't0');
+    expect(out.last, 't199');
+  });
+
   test('normalizeTerms: 공백 정리, 빈 값·중복 제거, 순서 유지', () {
     expect(normalizeTerms([' MeetDocs ', '', '구즉', 'MeetDocs', '  ']), [
       'MeetDocs',

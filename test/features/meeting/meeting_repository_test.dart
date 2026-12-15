@@ -205,6 +205,12 @@ void main() {
       expect(await guest.watchTodayUsage().first, 1);
     });
 
+    test('회의 ID는 "날짜번호-몇번째"(보안 규칙이 요구하는 형식)', () async {
+      final day = usageDayKey(now);
+      expect(await make(), '$day-1');
+      expect(await make(), '$day-2');
+    });
+
     test('하루 3건을 넘기면 안내 문구로 막고 회의를 만들지 않는다', () async {
       await make();
       await make();

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/theme_mode_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/processing/audio/audio_cache.dart';
 import 'package:go_router/go_router.dart';
 import 'app_modal.dart';
 import 'meetdocs_logo.dart';
@@ -224,7 +226,13 @@ class Sidebar extends StatelessWidget {
                       confirmLabel: '로그아웃',
                       icon: Icons.logout,
                     );
-                    if (ok) await ref.read(authRepositoryProvider).signOut();
+                    if (ok) {
+                      // 공용 PC 대비: 재시도용으로 보관한 녹음을 먼저 지운다.
+                      try {
+                        await ref.read(audioCacheProvider).clear();
+                      } catch (_) {}
+                      await ref.read(authRepositoryProvider).signOut();
+                    }
                   },
                 ),
               ),

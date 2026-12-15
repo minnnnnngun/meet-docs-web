@@ -23,6 +23,39 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid)/usage/$(todayKey());
     }
 
+    // ── 게스트 저장 크기 제한(무료 한도를 남이 다 써 버리지 않게) ──
+    function maxLen(d, key, n) {
+      return !(key in d) || d[key] == null || d[key].size() <= n;
+    }
+
+    function guestMeetingOk(d) {
+      return d.keys().size() <= 30
+        && maxLen(d, 'title', 200)
+        && maxLen(d, 'participants', 1000)
+        && maxLen(d, 'rawText', 400000);
+    }
+
+    function guestAgendaOk(d) {
+      return d.keys().size() <= 20
+        && maxLen(d, 'agenda', 300)
+        && maxLen(d, 'content', 50000)
+        && maxLen(d, 'decision', 50000)
+        && maxLen(d, 'discussions', 200)
+        && maxLen(d, 'speakerPoints', 200)
+        && maxLen(d, 'completedItems', 200)
+        && maxLen(d, 'actionItems', 200)
+        && maxLen(d, 'actionChecked', 200);
+    }
+
+    function guestTemplateOk(d) {
+      return d.keys().hasOnly(['name', 'description', 'agendaItems',
+                               'participants', 'createdAt', 'createdBy'])
+        && maxLen(d, 'name', 100)
+        && maxLen(d, 'description', 500)
+        && maxLen(d, 'agendaItems', 30)
+        && maxLen(d, 'participants', 50);
+    }
+
     // ── 팀 공간: 팀원 전원이 함께 쓴다 ──
     match /config/team {
       allow read: if isTeam();
@@ -49,23 +82,37 @@ service cloud.firestore {
     // ── 게스트 공간: 팀원이 아닌 사람은 자기 것만 본다 ──
     match /users/{uid} {
       match /meetings/{meetingId} {
-        allow read, update, delete: if isOwner(uid);
+        allow read, delete: if isOwner(uid);
+        allow update: if isOwner(uid) && guestMeetingOk(request.resource.data);
         // 회의를 만들 때마다 오늘 사용량이 1 올라가야 한다(하루 3건 제한).
+        // 회의 ID는 "날짜번호-몇번째"라서, 사용량 1로 회의를 여러 개 만들 수 없다.
         allow create: if isOwner(uid)
+          && guestMeetingOk(request.resource.data)
           && getAfter(usagePath(uid)).data.count
-             == (exists(usagePath(uid)) ? get(usagePath(uid)).data.count : 0) + 1;
+             == (exists(usagePath(uid)) ? get(usagePath(uid)).data.count : 0) + 1
+          && meetingId == todayKey() + '-'
+             + string(getAfter(usagePath(uid)).data.count);
 
         match /agendaItems/{itemId} {
-          allow read, write: if isOwner(uid);
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid)
+            && guestAgendaOk(request.resource.data);
         }
       }
 
       match /templates/{templateId} {
-        allow read, write: if isOwner(uid);
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && guestTemplateOk(request.resource.data);
       }
 
+      // 자주 쓰는 용어(glossary) 한 문서만, 200개까지.
       match /settings/{docId} {
-        allow read, write: if isOwner(uid);
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && docId == 'glossary'
+          && request.resource.data.keys().hasOnly(['terms'])
+          && request.resource.data.terms is list
+          && request.resource.data.terms.size() <= 200;
       }
 
       // 오늘 사용량. 오늘 문서만, 1씩만 올릴 수 있고 3을 넘을 수 없다.

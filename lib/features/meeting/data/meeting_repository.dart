@@ -92,6 +92,7 @@ class MeetingRepository {
     }
     // 게스트: 오늘 사용량 +1과 회의 생성을 한 번에(보안 규칙이 둘을 함께 검사한다).
     final usage = scope.usageDoc(_db, _now());
+    var id = '';
     await _db.runTransaction((tx) async {
       final snap = await tx.get(usage);
       final used = (snap.data()?['count'] as num?)?.toInt() ?? 0;
@@ -101,9 +102,11 @@ class MeetingRepository {
         );
       }
       tx.set(usage, {'count': used + 1});
-      tx.set(ref, data);
+      // 보안 규칙이 "날짜번호-몇번째" ID를 요구한다(사용량 1로 여러 개 못 만들게).
+      id = '${usageDayKey(_now())}-${used + 1}';
+      tx.set(_meetings.doc(id), data);
     });
-    return ref.id;
+    return id;
   }
 
   /// 게스트의 오늘 사용 건수(팀원은 항상 0).

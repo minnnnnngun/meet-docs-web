@@ -12,6 +12,7 @@ import '../../../shared/widgets/motion.dart';
 import '../../../shared/widgets/todo_check.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/app_modal.dart';
+import '../../../shared/widgets/safe_markdown.dart';
 import '../meeting_actions.dart';
 import '../model/meeting_model.dart';
 import '../provider/meeting_provider.dart';

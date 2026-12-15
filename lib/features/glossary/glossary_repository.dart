@@ -6,12 +6,15 @@ import '../../core/firebase/firebase_providers.dart';
 import '../auth/provider/auth_provider.dart' show dataScopeProvider;
 
 /// 공백 정리, 빈 값·중복 제거(처음 나온 순서 유지).
+/// 저장할 수 있는 용어 수(보안 규칙과 같다).
+const maxGlossaryTerms = 200;
+
 List<String> normalizeTerms(Iterable<String> terms) {
   final seen = <String>{};
   return [
     for (final t in terms.map((t) => t.trim()))
       if (t.isNotEmpty && seen.add(t)) t,
-  ];
+  ].take(maxGlossaryTerms).toList();
 }
 
 /// 자주 쓰는 용어(사람·프로젝트 이름 등). 받아쓰기·정리 때 표기 힌트로 쓴다.
