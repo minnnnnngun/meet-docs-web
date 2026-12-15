@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../core/router/auth_redirect.dart';
+import '../../../core/utils/auth_broadcast.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../shared/widgets/meetdocs_logo.dart';
 import '../../../shared/widgets/motion.dart';
@@ -47,12 +48,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _messageIsError = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.passwordChanged) _announceReset();
+  }
+
+  /// Firebase 기본 페이지에서 비밀번호를 바꾸고 "계속"으로 넘어온 경우:
+  /// 처음 열어 둔 "비밀번호를 잊었어요" 창(같은 브라우저)에 알려 로그인으로 넘어가게 한다.
+  void _announceReset() {
+    final email = widget.initialEmail ?? '';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(authBroadcastProvider).announcePasswordReset(email);
+    });
+  }
+
+  @override
   void didUpdateWidget(covariant LoginScreen old) {
     super.didUpdateWidget(old);
     // 이미 로그인 페이지가 떠 있는 채로 주소만 바뀌어도 안내와 이메일을 반영한다.
     if (widget.passwordChanged && !old.passwordChanged) {
       _message = '비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.';
       _messageIsError = false;
+      _announceReset();
     }
     final email = widget.initialEmail;
     if (email != null && email != old.initialEmail) _email.text = email;

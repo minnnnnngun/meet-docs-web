@@ -15,7 +15,8 @@ abstract class AuthBroadcast {
   void dispose();
 }
 
-final authBroadcastProvider = Provider.autoDispose<AuthBroadcast>((ref) {
+/// 앱이 떠 있는 동안 하나의 채널을 계속 연다(화면이 바뀌어도 알림을 놓치지 않게).
+final authBroadcastProvider = Provider<AuthBroadcast>((ref) {
   final b = createAuthBroadcast();
   ref.onDispose(b.dispose);
   return b;

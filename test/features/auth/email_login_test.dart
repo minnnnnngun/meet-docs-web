@@ -54,10 +54,11 @@ class _FakeRepo implements AuthRepository {
 
 class _FakeBroadcast implements AuthBroadcast {
   final c = StreamController<String>.broadcast();
+  final sent = <String>[];
   @override
   Stream<String> get passwordResets => c.stream;
   @override
-  void announcePasswordReset(String email) {}
+  void announcePasswordReset(String email) => sent.add(email);
   @override
   void dispose() {}
 }
@@ -245,6 +246,19 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text('비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.'), findsOneWidget);
     expect(tester.widget<TextField>(field('이메일')).controller!.text, 'a@b.com');
+  });
+
+  testWidgets('비밀번호를 바꾸고 로그인으로 돌아오면 처음 열어 둔 재설정 창에도 알린다', (
+    tester,
+  ) async {
+    await pump(tester, start: '$loginPath?reset=done&email=a%40b.com');
+    expect(broadcast.sent, ['a@b.com']);
+    expect(find.text('비밀번호가 변경되었습니다! 새 비밀번호로 로그인해 주세요.'), findsOneWidget);
+  });
+
+  testWidgets('평소 로그인 화면은 알리지 않는다', (tester) async {
+    await pump(tester);
+    expect(broadcast.sent, isEmpty);
   });
 
   testWidgets('재설정 페이지에서 로그인으로 돌아간다', (tester) async {
