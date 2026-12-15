@@ -162,6 +162,12 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
                 loading: _loadingPlatform == 'docx',
                 onTap: () => _downloadFile(MinutesFormat.docx, 'docx'),
               ),
+              _DownloadButton(
+                label: '한글(HWP)',
+                icon: Icons.grid_on_outlined,
+                loading: _loadingPlatform == 'hwp',
+                onTap: () => _downloadFile(MinutesFormat.hwp, 'hwp'),
+              ),
             ],
           ),
         ],

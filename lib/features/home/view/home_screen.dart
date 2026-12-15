@@ -537,13 +537,16 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
     final templateList = templates.valueOrNull ?? const <Template>[];
     final options = {
       '': defaultMeetingTemplateName,
+      berserkerTemplateId: berserkerTemplateName,
       for (final template in templateList) template.id: template.name,
     };
     final selectedName = options[_templateId];
-    final selectedSections = [
-      for (final t in templateList)
-        if (t.id == _templateId) ...t.agendaItems,
-    ];
+    final selectedSections = _templateId == berserkerTemplateId
+        ? const [berserkerFormMarker]
+        : [
+            for (final t in templateList)
+              if (t.id == _templateId) ...t.agendaItems,
+          ];
     final selectedParticipants = [
       for (final t in templateList)
         if (t.id == _templateId) ...t.participants,

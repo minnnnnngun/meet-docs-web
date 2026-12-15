@@ -45,6 +45,8 @@ class TemplateScreen extends ConsumerWidget {
               const SizedBox(height: 24),
               const _DefaultTemplateCard(),
               const SizedBox(height: 16),
+              const _BerserkerTemplateCard(),
+              const SizedBox(height: 16),
               const GlossaryCard(),
               const SizedBox(height: 28),
               OverflowBar(
@@ -191,6 +193,83 @@ class _DefaultTemplateCard extends StatelessWidget {
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 내장 양식: 동아리 '버서커' 회의록(한글 HWP 양식 그대로 내보낼 수 있다).
+class _BerserkerTemplateCard extends StatelessWidget {
+  const _BerserkerTemplateCard();
+
+  static const _fields = [
+    '일시',
+    '참석자',
+    '안건',
+    '회의 내용',
+    berserkerFacilityTitle,
+    berserkerNoticeTitle,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.grid_on_outlined,
+                    color: WorkspaceColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    berserkerTemplateName,
+                    style: textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '앱 개발 동아리 ‘버서커’ 회의록 한글 양식입니다. 시설과의 협의사항과 기타·알림을 따로 모으고, '
+              '회의록 화면의 ‘한글(HWP) 다운로드’로 이 양식 그대로 내려받을 수 있어요.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: WorkspaceColors.muted,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final f in _fields)
+                  Chip(
+                    label: Text(f),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () => context.go('/?template=$berserkerTemplateId'),
+              icon: const Icon(Icons.upload_file_outlined, size: 18),
+              label: const Text('이 양식으로 시작'),
+            ),
+          ],
+        ),
       ),
     );
   }

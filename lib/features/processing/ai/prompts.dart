@@ -1,3 +1,5 @@
+import '../../template/model/template_model.dart';
+
 /// 받아쓰기 지시. 조각으로 나눈 음성이면 앞 조각의 끝부분을 넘겨
 /// 화자 표기와 문맥이 이어지게 한다.
 /// 자주 쓰는 용어 안내 문단(없으면 빈 문자열).
@@ -35,9 +37,16 @@ String analyzePrompt(
   List<String> participants = const [],
   List<String> terms = const [],
 }) {
+  final berserker = sectionTitles.contains(berserkerFormMarker);
   final titles = sectionTitles
       .map((t) => t.trim())
-      .where((t) => t.isNotEmpty && t != '기타' && t != '회의 안건')
+      .where(
+        (t) =>
+            t.isNotEmpty &&
+            t != '기타' &&
+            t != '회의 안건' &&
+            t != berserkerFormMarker,
+      )
       .toList();
   final buf = StringBuffer()
     ..writeln('아래 회의 원문을 회의록 안건으로 정리해 JSON 배열로만 답하세요.')
@@ -50,6 +59,16 @@ String analyzePrompt(
         '- agenda에는 무엇을 논의했는지 알 수 있는 구체적인 주제 이름(예: "서버 컴퓨터 도입")을 쓰고, "안건 2"처럼 번호만 쓰지 마세요.',
       )
       ..writeln('- 나머지 주제는 뒤에 이어 붙이면 화면에서 "기타"로 묶입니다.');
+    if (berserker) {
+      buf
+        ..writeln(
+          '- 시설(학교·건물 시설 담당 등)과 협의한 내용이 있으면 agenda를 "$berserkerFacilityTitle"로 하는 항목 하나에 모아 맨 뒤에 두세요.',
+        )
+        ..writeln(
+          '- 공지·알림·다음 일정 안내는 agenda를 "$berserkerNoticeTitle"로 하는 항목 하나에 모아 맨 뒤에 두세요.',
+        )
+        ..writeln('- 해당 내용이 없으면 이 두 항목은 만들지 마세요.');
+    }
   } else {
     buf
       ..writeln('양식: 다음 안건 제목을 이 순서대로 사용하세요.')

@@ -6,9 +6,12 @@ import 'package:flutter/services.dart';
 import '../../../core/network/error_message.dart';
 import '../../../core/utils/web_download.dart';
 import '../model/meeting_model.dart';
+import 'berserker_hwp.dart';
+import 'hwp_filler.dart';
 import 'minutes_exporter.dart';
 
-enum MinutesFormat { markdown, pdf, docx }
+/// hwp: 버서커 회의록 HWP 양식에 채운 한글 파일.
+enum MinutesFormat { markdown, pdf, docx, hwp }
 
 typedef MinutesFile = ({Uint8List bytes, String name, String mimeType});
 
@@ -32,6 +35,11 @@ Future<MinutesFile> buildMinutesFile(
     name: MinutesExporter.fileName(m, 'docx'),
     mimeType:
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ),
+  MinutesFormat.hwp => (
+    bytes: await fillHwpForm(berserkerHwpFields(m)),
+    name: MinutesExporter.fileName(m, 'hwp'),
+    mimeType: 'application/x-hwp',
   ),
 };
 
@@ -69,7 +77,7 @@ Future<void> copyMinutes(BuildContext context, Meeting m) async {
   }
 }
 
-/// 복사·Markdown·PDF 버튼.
+/// 복사·Markdown·PDF·HWP 버튼.
 class MinutesDownloadButtons extends StatefulWidget {
   const MinutesDownloadButtons({super.key, required this.meeting});
 
@@ -113,6 +121,7 @@ class _MinutesDownloadButtonsState extends State<MinutesDownloadButtons> {
       ),
       _button(MinutesFormat.markdown, Icons.description_outlined, 'Markdown'),
       _button(MinutesFormat.pdf, Icons.picture_as_pdf_outlined, 'PDF'),
+      _button(MinutesFormat.hwp, Icons.grid_on_outlined, 'HWP'),
     ],
   );
 }

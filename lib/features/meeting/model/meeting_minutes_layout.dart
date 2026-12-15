@@ -26,7 +26,12 @@ class MeetingMinutesLayout {
     final titles = <String, String>{};
     for (final rawTitle in sectionTitles) {
       final title = _normalizedName(rawTitle);
-      if (title.isEmpty || title == '기타' || title == '회의 안건') continue;
+      if (title.isEmpty ||
+          title == '기타' ||
+          title == '회의 안건' ||
+          title.startsWith('@양식:')) {
+        continue;
+      }
       titles.putIfAbsent(title.toLowerCase(), () => title);
     }
     final other = <AgendaItem>[];

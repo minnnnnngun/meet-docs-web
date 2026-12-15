@@ -31,12 +31,12 @@ Widget _app(Widget home) => ProviderScope(
 );
 
 void main() {
-  testWidgets('홈: 불러오는 동안 숫자·할 일·회의록 자리에 스켈레톤', (tester) async {
+  testWidgets('홈: 불러오는 동안 숫자·회의록 자리에 스켈레톤', (tester) async {
     await tester.pumpWidget(_app(const HomeScreen()));
     await tester.pump();
     expect(find.byType(SkeletonNumber), findsNWidgets(4));
-    // 할 일, 최근 회의록, 활동
-    expect(find.byType(SkeletonRows), findsNWidgets(3));
+    // 최근 회의록, 활동
+    expect(find.byType(SkeletonRows), findsNWidgets(2));
     expect(find.text('할 일 불러오는 중'), findsNothing);
   });
 
