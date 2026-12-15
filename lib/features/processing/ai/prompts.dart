@@ -62,12 +62,9 @@ String analyzePrompt(
     if (berserker) {
       buf
         ..writeln(
-          '- 시설(학교·건물 시설 담당 등)과 협의한 내용이 있으면 agenda를 "$berserkerFacilityTitle"로 하는 항목 하나에 모아 맨 뒤에 두세요.',
-        )
-        ..writeln(
           '- 공지·알림·다음 일정 안내는 agenda를 "$berserkerNoticeTitle"로 하는 항목 하나에 모아 맨 뒤에 두세요.',
         )
-        ..writeln('- 해당 내용이 없으면 이 두 항목은 만들지 마세요.');
+        ..writeln('- 해당 내용이 없으면 이 항목은 만들지 마세요.');
     }
   } else {
     buf

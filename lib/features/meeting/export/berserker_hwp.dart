@@ -11,16 +11,15 @@ String hwpDateTime(DateTime d) {
       '${two(l.hour)}:${two(l.minute)}';
 }
 
-bool _isFacility(String title) => title.contains('시설') && title.contains('협의');
-
 bool _isNotice(String title) {
   final t = title.replaceAll(RegExp(r'\s+'), '');
   return t == '기타' || t.contains('알림') || t.contains('공지');
 }
 
 /// 버서커 회의록 HWP 양식의 칸 이름 → 채울 내용.
-/// 안건 제목이 '시설과의 협의사항'·'기타 / 알림'인 항목은 해당 칸으로,
-/// 나머지는 안건 칸(제목 목록)과 회의 내용 칸(안건별 정리)에 넣는다.
+/// 안건 제목이 '기타 / 알림'인 항목은 그 칸으로, 나머지는 안건 칸(제목 목록)과
+/// 회의 내용 칸(안건별 정리)에 넣는다. 시설과의 협의사항 칸에는 안건 1~3을
+/// 한 문장씩 정리해 넣는다. 한 일·할 일은 HWP에 적지 않는다.
 Map<String, String> berserkerHwpFields(Meeting m) {
   final sorted = m.agendaItems.indexed.toList()
     ..sort((a, b) {
@@ -28,13 +27,10 @@ Map<String, String> berserkerHwpFields(Meeting m) {
       return order == 0 ? a.$1.compareTo(b.$1) : order;
     });
   final topics = <AgendaItem>[];
-  final facility = <AgendaItem>[];
   final notice = <AgendaItem>[];
   for (final (_, item) in sorted) {
     final title = cleanAgendaTitle(item.agenda);
-    if (_isFacility(title)) {
-      facility.add(item);
-    } else if (_isNotice(title)) {
+    if (_isNotice(title)) {
       notice.add(item);
     } else {
       topics.add(item);
@@ -43,14 +39,20 @@ Map<String, String> berserkerHwpFields(Meeting m) {
 
   final agenda = <String>[];
   final content = <String>[];
+  final summary = <String>[];
   for (final (i, item) in topics.indexed) {
     final title = MeetingMinutesLayout.topicName(item);
-    final numbered = '${i + 1}. ${title.isEmpty ? '안건 ${i + 1}' : title}';
+    final name = title.isEmpty ? '안건 ${i + 1}' : title;
+    final numbered = '${i + 1}. $name';
     agenda.add(numbered);
     if (content.isNotEmpty) content.add('');
     content
       ..add(numbered)
       ..addAll(_details(item));
+    if (i < 3) {
+      final sentence = _summary(item);
+      if (sentence.isNotEmpty) summary.add('${i + 1}. $name: $sentence');
+    }
   }
 
   return {
@@ -58,7 +60,7 @@ Map<String, String> berserkerHwpFields(Meeting m) {
     '참석자': m.participantList.join(', '),
     '안건': agenda.join('\n'),
     '회의내용': content.join('\n'),
-    '시설과의협의사항': [for (final item in facility) ..._details(item)].join('\n'),
+    '시설과의협의사항': summary.join('\n'),
     '기타/알림': [for (final item in notice) ..._details(item)].join('\n'),
   };
 }
@@ -80,11 +82,12 @@ List<String> _details(AgendaItem item) {
     add('- ', s);
   }
   add('→ 결론: ', item.decision);
-  for (final c in item.completedItems) {
-    add('- 한 일: ', c);
-  }
-  for (final (i, a) in item.actionItems.indexed) {
-    add(item.isActionChecked(i) ? '- [완료] 할 일: ' : '- 할 일: ', a);
-  }
   return out;
 }
+
+/// 안건을 정리한 한 문장: 요약, 없으면 결론, 없으면 첫 논의 내용.
+String _summary(AgendaItem item) => [
+  item.content,
+  item.decision,
+  item.discussions.isEmpty ? null : item.discussions.first,
+].map((t) => _line(t ?? '')).firstWhere((t) => t.isNotEmpty, orElse: () => '');

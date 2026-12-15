@@ -15,7 +15,7 @@ void main() {
     agendaItems: items,
   );
 
-  test('안건·시설 협의·알림을 각 칸으로 나눈다', () {
+  test('안건·알림을 각 칸으로 나누고, 시설 협의 칸엔 안건 정리 문장을 넣는다', () {
     final f = berserkerHwpFields(
       meeting([
         AgendaItem(
@@ -28,28 +28,36 @@ void main() {
           actionChecked: [true],
         ),
         AgendaItem(agenda: '디자인 개선', order: 1, content: '색 통일'),
-        AgendaItem(agenda: '시설과의 협의사항', order: 2, content: '3층 회의실 대여'),
-        AgendaItem(agenda: '기타 / 알림', order: 3, content: '다음 회의 12/22'),
+        AgendaItem(agenda: '서버 도입', order: 2, decision: '다음 달 구매'),
+        AgendaItem(agenda: '네 번째 안건', order: 3, content: '요약 제외'),
+        AgendaItem(agenda: '기타 / 알림', order: 4, content: '다음 회의 12/22'),
       ]),
     );
     expect(f['일시'], '2026년 12월 15일 (화) 19:05');
     expect(f['참석자'], '홍길동, 김철수');
-    expect(f['안건'], '1. 배포 일정\n2. 디자인 개선');
+    expect(f['안건'], '1. 배포 일정\n2. 디자인 개선\n3. 서버 도입\n4. 네 번째 안건');
     expect(
       f['회의내용'],
-      '1. 배포 일정\n금요일 배포를 논의했다.\n- 테스트 먼저\n→ 결론: 금요일 배포\n'
-      '- [완료] 할 일: QA 요청\n- 할 일: 공지 작성\n\n2. 디자인 개선\n색 통일',
+      '1. 배포 일정\n금요일 배포를 논의했다.\n- 테스트 먼저\n→ 결론: 금요일 배포\n\n'
+      '2. 디자인 개선\n색 통일\n\n3. 서버 도입\n→ 결론: 다음 달 구매\n\n'
+      '4. 네 번째 안건\n요약 제외',
     );
-    expect(f['시설과의협의사항'], '3층 회의실 대여');
+    // 한 일·할 일은 적지 않는다.
+    expect(f.values.join(), isNot(contains('할 일')));
+    expect(
+      f['시설과의협의사항'],
+      '1. 배포 일정: 금요일 배포를 논의했다.\n2. 디자인 개선: 색 통일\n'
+      '3. 서버 도입: 다음 달 구매',
+    );
     expect(f['기타/알림'], '다음 회의 12/22');
   });
 
   test('버서커 표시는 정리 지시에만 쓰이고 회의록 칸이 되지 않는다', () {
     final prompt = analyzePrompt('원문', const [berserkerFormMarker]);
     expect(prompt, contains('기본 회의록 양식'));
-    expect(prompt, contains(berserkerFacilityTitle));
+    expect(prompt, contains(berserkerNoticeTitle));
     expect(prompt, isNot(contains(berserkerFormMarker)));
-    expect(analyzePrompt('원문', const []), isNot(contains(berserkerFacilityTitle)));
+    expect(analyzePrompt('원문', const []), isNot(contains(berserkerNoticeTitle)));
 
     final layout = MeetingMinutesLayout(
       const [],

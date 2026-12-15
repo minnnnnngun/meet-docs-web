@@ -244,8 +244,8 @@ class _BerserkerTemplateCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              '앱 개발 동아리 ‘버서커’ 회의록 한글 양식입니다. 시설과의 협의사항과 기타·알림을 따로 모으고, '
-              '회의록 화면의 ‘한글(HWP) 다운로드’로 이 양식 그대로 내려받을 수 있어요.',
+              '앱 개발 동아리 ‘버서커’ 회의록 한글 양식입니다. 기타·알림을 따로 모으고, 시설과의 협의사항에는 '
+              '안건 1~3을 정리한 문장을 넣어요. 회의록 화면의 ‘한글(HWP) 다운로드’로 이 양식 그대로 내려받을 수 있어요.',
               style: textTheme.bodyMedium?.copyWith(
                 color: WorkspaceColors.muted,
               ),
