@@ -71,6 +71,20 @@ void main() {
     expect(email.dy, lessThan(google.dy));
   });
 
+  testWidgets('회원가입·비밀번호 찾기 링크는 Google 버튼 아래, 입력칸 사이는 넉넉히', (tester) async {
+    await pump(tester);
+    final google = tester.getCenter(find.text('Google로 계속하기'));
+    expect(tester.getCenter(find.text('회원가입')).dy, greaterThan(google.dy));
+    expect(
+      tester.getCenter(find.text('비밀번호를 잊었어요')).dy,
+      greaterThan(google.dy),
+    );
+    final gap =
+        tester.getTopLeft(field('비밀번호')).dy -
+        tester.getBottomLeft(field('이메일')).dy;
+    expect(gap, greaterThanOrEqualTo(18));
+  });
+
   testWidgets('이메일로 로그인한다', (tester) async {
     await pump(tester);
     await tester.enterText(field('이메일'), ' a@b.com ');

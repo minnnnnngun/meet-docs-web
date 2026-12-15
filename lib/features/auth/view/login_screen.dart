@@ -121,7 +121,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               textInputAction: TextInputAction.next,
               decoration: deco('이메일'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 18),
             TextField(
               controller: _password,
               obscureText: _hidePassword,
@@ -154,7 +154,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 22),
             FilledButton(
               onPressed: _busy ? null : _submitEmail,
               style: FilledButton.styleFrom(minimumSize: Size(0, 52 * g)),
@@ -163,41 +163,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: TextStyle(fontSize: 16 * g, fontWeight: FontWeight.w700),
               ),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _signUp ? '이미 계정이 있나요?' : '계정이 없나요?',
-                      style: TextStyle(color: WorkspaceColors.muted),
-                    ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _signUp = !_signUp;
-                              _message = null;
-                            }),
-                      child: Text(_signUp ? '로그인' : '회원가입'),
-                    ),
-                  ],
-                ),
-                if (!_signUp)
-                  TextButton(
-                    onPressed: _busy ? null : _resetPassword,
-                    child: const Text('비밀번호를 잊었어요'),
-                  ),
-              ],
-            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _accountLinks(double k) => SizedBox(
+    width: 420 * (1 + (k - 1) * 0.5),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _signUp ? '이미 계정이 있나요?' : '계정이 없나요?',
+              style: TextStyle(color: WorkspaceColors.muted),
+            ),
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _signUp = !_signUp;
+                      _message = null;
+                    }),
+              child: Text(_signUp ? '로그인' : '회원가입'),
+            ),
+          ],
+        ),
+        if (!_signUp)
+          TextButton(
+            onPressed: _busy ? null : _resetPassword,
+            child: const Text('비밀번호를 잊었어요'),
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -303,7 +306,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
-        SizedBox(height: 28 * (1 + (k - 1) * 0.4)),
+        const SizedBox(height: 10),
+        FadeSlideIn(index: 5, child: _accountLinks(k)),
+        SizedBox(height: 18 * (1 + (k - 1) * 0.4)),
         FadeSlideIn(
           index: 5,
           child: Text(
@@ -352,8 +357,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             // 글자 크기 40 기준 폭이 약 290px.
                             child: buildForm(
                               ((bounds.maxWidth / 2 - 144) / 300).clamp(
-                                1.2,
-                                1.5,
+                                1.0,
+                                1.25,
                               ),
                             ),
                           ),
