@@ -33,7 +33,12 @@ class TemplateRepository {
     String? markdown,
     Uint8List? hwpForm,
     Map<String, HwpFieldKind> hwpFields = const {},
+    String? place,
+    String? host,
+    String? recorder,
   }) async {
+    String? orNull(String? v) =>
+        v == null || v.trim().isEmpty ? null : v.trim();
     final ref = _templates.doc();
     await ref.set({
       'name': name,
@@ -41,6 +46,9 @@ class TemplateRepository {
       'agendaItems': agendaItems,
       'participants': participants,
       if (markdown != null) 'markdown': markdown,
+      'place': ?orNull(place),
+      'host': ?orNull(host),
+      'recorder': ?orNull(recorder),
       if (hwpForm != null) 'hwpForm': Blob(hwpForm),
       if (hwpForm != null)
         'hwpFields': {for (final e in hwpFields.entries) e.key: e.value.name},

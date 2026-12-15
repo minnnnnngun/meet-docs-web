@@ -46,7 +46,7 @@ HwpFieldKind guessHwpFieldKind(String label) {
   return HwpFieldKind.none;
 }
 
-/// 내장 버서커 양식의 칸 설정.
+/// 내장 버서커 양식의 칸 설정(칸 이름의 띄어쓰기는 맞출 때 무시한다).
 const berserkerHwpFieldKinds = {
   '일시': HwpFieldKind.date,
   '장소': HwpFieldKind.place,
@@ -54,7 +54,15 @@ const berserkerHwpFieldKinds = {
   '기록자': HwpFieldKind.recorder,
   '참석자': HwpFieldKind.participants,
   '안건': HwpFieldKind.agenda,
-  '회의내용': HwpFieldKind.content,
-  '시설과의협의사항': HwpFieldKind.summary,
-  '기타/알림': HwpFieldKind.notice,
+  '회의 내용': HwpFieldKind.content,
+  '시설과의 협의사항': HwpFieldKind.summary,
+  '기타 / 알림': HwpFieldKind.notice,
+};
+
+/// 녹음으로는 알 수 없어 HWP로 받을 때 늘 묻는 칸.
+const askedHwpFieldKinds = {
+  HwpFieldKind.place,
+  HwpFieldKind.host,
+  HwpFieldKind.recorder,
+  HwpFieldKind.participants,
 };

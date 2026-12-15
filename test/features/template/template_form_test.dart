@@ -118,6 +118,10 @@ void main() {
     await tester.tap(find.text('한글(HWP) 양식'));
     await tester.pumpAndSettle();
     expect(find.text('HWP 파일 선택'), findsOneWidget);
+    // 녹음으로 알 수 없는 칸을 템플릿에서 미리 정할 수 있다.
+    for (final label in ['장소', '진행자', '기록자']) {
+      expect(find.byKey(ValueKey('hwp-template-$label')), findsOneWidget);
+    }
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
     expect(find.text('HWP 양식 파일을 올려 주세요.'), findsOneWidget);
@@ -133,6 +137,9 @@ void main() {
       participants: const [],
       hwpForm: Uint8List.fromList([1, 2, 3]),
       hwpFields: const {'일 시': HwpFieldKind.date, '장소': HwpFieldKind.none},
+      place: ' 3층 회의실 ',
+      host: '홍길동',
+      recorder: '  ',
     );
     final t = Template.fromFirestore(
       (await db.collection('templates').get()).docs.single,
@@ -140,6 +147,9 @@ void main() {
     expect(t.hasHwpForm, isTrue);
     expect(t.hwpForm, [1, 2, 3]);
     expect(t.hwpFields, {'일 시': HwpFieldKind.date, '장소': HwpFieldKind.none});
+    expect(t.place, '3층 회의실');
+    expect(t.host, '홍길동');
+    expect(t.recorder, isNull);
   });
 
   test('HWP 칸 이름으로 채울 내용을 짐작한다', () {

@@ -13,12 +13,10 @@ String hangulMark(int index) {
   return round == 0 ? mark : '$mark$round';
 }
 
-/// "2026년 12월 15일 (화) 19:00"
-String hwpDateTime(DateTime d) {
+/// "2026년 12월 15일 (화)" — HWP 일시 칸이 좁아 시·분은 적지 않는다.
+String hwpDate(DateTime d) {
   final l = d.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${l.year}년 ${l.month}월 ${l.day}일 (${_weekdays[l.weekday - 1]}) '
-      '${two(l.hour)}:${two(l.minute)}';
+  return '${l.year}년 ${l.month}월 ${l.day}일 (${_weekdays[l.weekday - 1]})';
 }
 
 /// HWP 양식 맨 위 제목 칸에 넣을 글: 회의 제목(비었으면 null이라 양식 글을 그대로 둔다).
@@ -69,7 +67,7 @@ Map<HwpFieldKind, String> hwpFieldValues(Meeting m) {
   }
 
   return {
-    HwpFieldKind.date: hwpDateTime(m.createdAt),
+    HwpFieldKind.date: hwpDate(m.createdAt),
     HwpFieldKind.title: m.title.trim(),
     HwpFieldKind.participants: m.participantList.join(', '),
     HwpFieldKind.place: _line(m.place ?? ''),
@@ -86,12 +84,68 @@ Map<HwpFieldKind, String> hwpFieldValues(Meeting m) {
 }
 
 /// 양식 칸 이름 → 채울 글. [kinds]는 칸 이름 → 칸 종류.
+/// 앱이 채울 내용이 없는 칸은 사용자가 적어 둔 글([Meeting.hwpExtra])을 쓴다.
 Map<String, String> hwpFieldsFor(Meeting m, Map<String, HwpFieldKind> kinds) {
   final values = hwpFieldValues(m);
   return {
     for (final MapEntry(:key, :value) in kinds.entries)
-      if (value != HwpFieldKind.none) key: values[value] ?? '',
+      if (_valueOf(m, values, key, value) case final v when v.isNotEmpty)
+        key: v,
   };
+}
+
+String _valueOf(
+  Meeting m,
+  Map<HwpFieldKind, String> values,
+  String label,
+  HwpFieldKind kind,
+) {
+  final auto = kind == HwpFieldKind.none ? '' : values[kind] ?? '';
+  return auto.isNotEmpty ? auto : (m.hwpExtra[label] ?? '').trim();
+}
+
+/// HWP로 받을 때 사용자에게 물을 칸: 장소·진행자·기록자·참석자, 그리고
+/// 앱이 채울 내용이 없는 칸(비워 두기로 둔 칸 포함). 지금 값을 미리 채운다.
+List<({String label, HwpFieldKind kind, String value})> hwpAskFields(
+  Meeting m,
+  Map<String, HwpFieldKind> kinds,
+) {
+  final values = hwpFieldValues(m);
+  return [
+    for (final MapEntry(:key, :value) in kinds.entries)
+      if (askedHwpFieldKinds.contains(value) ||
+          (value == HwpFieldKind.none ? '' : values[value] ?? '').isEmpty)
+        (label: key, kind: value, value: _valueOf(m, values, key, value)),
+  ];
+}
+
+/// 사용자가 적은 칸 글([answers], 칸 이름 → 글)을 회의에 반영한다.
+/// 장소·진행자·기록자·참석자는 회의 항목에, 나머지는 [Meeting.hwpExtra]에.
+Meeting applyHwpAnswers(
+  Meeting m,
+  Map<String, HwpFieldKind> kinds,
+  Map<String, String> answers,
+) {
+  String? pick(HwpFieldKind kind) {
+    for (final e in answers.entries) {
+      if (kinds[e.key] == kind) return e.value.trim();
+    }
+    return null;
+  }
+
+  return m.copyWith(
+    place: pick(HwpFieldKind.place),
+    host: pick(HwpFieldKind.host),
+    recorder: pick(HwpFieldKind.recorder),
+    participants: pick(
+      HwpFieldKind.participants,
+    )?.split(',').map((p) => p.trim()).where((p) => p.isNotEmpty).join(', '),
+    hwpExtra: {
+      ...m.hwpExtra,
+      for (final e in answers.entries)
+        if (!askedHwpFieldKinds.contains(kinds[e.key])) e.key: e.value.trim(),
+    },
+  );
 }
 
 /// 내장 버서커 회의록 양식에 채울 글.

@@ -495,6 +495,11 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
       if (title == null || !mounted) return;
 
       setState(() => _status = '회의 생성 중');
+      // 템플릿에 정해 둔 장소·진행자·기록자를 회의에 물려준다(HWP 칸).
+      Template? template;
+      for (final t in ref.read(templatesProvider).valueOrNull ?? const []) {
+        if (t.id == selectedTemplateId) template = t;
+      }
       final meetingId = await ref
           .read(meetingRepositoryProvider)
           .create(
@@ -503,6 +508,9 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
             templateId: selectedTemplateId,
             sectionTitles: sections,
             participants: participants,
+            place: template?.place,
+            host: template?.host,
+            recorder: template?.recorder,
           );
       // 처리는 화면과 따로 진행된다(결과 화면에서 진행 상황을 본다).
       ref

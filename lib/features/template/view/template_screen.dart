@@ -524,6 +524,9 @@ class TemplateFormDialog extends ConsumerStatefulWidget {
 class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
   final _participantController = TextEditingController();
   final _nameController = TextEditingController();
+  final _placeController = TextEditingController();
+  final _hostController = TextEditingController();
+  final _recorderController = TextEditingController();
   final _markdownController = TextEditingController(
     text: markdownTemplateExample,
   );
@@ -595,6 +598,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
   void dispose() {
     _participantController.dispose();
     _nameController.dispose();
+    _placeController.dispose();
+    _hostController.dispose();
+    _recorderController.dispose();
     _markdownController.dispose();
     super.dispose();
   }
@@ -648,6 +654,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           participants: participants,
           hwpForm: _hwpBytes,
           hwpFields: _hwpFields,
+          place: _placeController.text,
+          host: _hostController.text,
+          recorder: _recorderController.text,
         );
       } else if (_markdownMode) {
         await repo.create(
@@ -724,6 +733,36 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       controller: _participantController,
       style: const TextStyle(fontSize: 14),
       decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
+    ),
+    const SizedBox(height: 18),
+    const AppModalLabel('회의록에 늘 들어갈 칸 (선택)'),
+    const SizedBox(height: 4),
+    Text(
+      '녹음으로는 알 수 없는 칸이에요. 정해 두면 이 템플릿 회의록에 미리 채워지고, '
+      'HWP로 받을 때 바꿀 수 있어요.',
+      style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
+    ),
+    const SizedBox(height: 8),
+    Row(
+      children: [
+        for (final (i, (label, controller, hint)) in [
+          ('장소', _placeController, '예: 3층 회의실'),
+          ('진행자', _hostController, '예: 홍길동'),
+          ('기록자', _recorderController, '예: 김철수'),
+        ].indexed) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: ValueKey('hwp-template-$label'),
+              controller: controller,
+              style: const TextStyle(fontSize: 14),
+              decoration: appModalField(
+                hintText: hint,
+              ).copyWith(labelText: label),
+            ),
+          ),
+        ],
+      ],
     ),
     if (_hwpFields.isNotEmpty) ...[
       const SizedBox(height: 18),

@@ -72,12 +72,20 @@ class MeetingRepository {
     String? templateId,
     required List<String> sectionTitles,
     List<String> participants = const [],
+    String? place,
+    String? host,
+    String? recorder,
   }) async {
     final names = participants.map((p) => p.trim()).where((p) => p.isNotEmpty);
+    String? orNull(String? v) =>
+        v == null || v.trim().isEmpty ? null : v.trim();
     final ref = _meetings.doc();
     final data = {
       'title': title,
       if (names.isNotEmpty) 'participants': names.join(', '),
+      'place': ?orNull(place),
+      'host': ?orNull(host),
+      'recorder': ?orNull(recorder),
       'audioFileName': audioFileName,
       'templateId': templateId,
       'sectionTitles': sectionTitles,
@@ -200,13 +208,19 @@ class MeetingRepository {
     required String host,
     required String recorder,
     required String participants,
+    Map<String, String> extra = const {},
   }) {
     Object value(String v) => v.trim().isEmpty ? FieldValue.delete() : v.trim();
+    final kept = {
+      for (final e in extra.entries)
+        if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
+    };
     return _meetings.doc(id).update({
       'place': value(place),
       'host': value(host),
       'recorder': value(recorder),
       'participants': value(participants),
+      'hwpExtra': kept.isEmpty ? FieldValue.delete() : kept,
       ..._touch,
     });
   }

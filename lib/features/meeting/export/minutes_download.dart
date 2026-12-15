@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../core/utils/web_download.dart';
+import '../../template/model/hwp_form.dart';
 import '../../template/model/template_model.dart';
 import '../../template/provider/template_provider.dart';
 import '../model/meeting_model.dart';
@@ -44,17 +45,21 @@ Future<MinutesFile> buildMinutesFile(
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   ),
   MinutesFormat.hwp => (
-    bytes: template != null && template.hasHwpForm
-        ? await fillHwpForm(
-            hwpFieldsFor(m, template.hwpFields),
-            form: template.hwpForm,
-            title: hwpTitle(m),
-          )
-        : await fillHwpForm(berserkerHwpFields(m), title: hwpTitle(m)),
+    bytes: await fillHwpForm(
+      hwpFieldsFor(m, hwpFieldKindsFor(template)),
+      form: template != null && template.hasHwpForm ? template.hwpForm : null,
+      title: hwpTitle(m),
+    ),
     name: MinutesExporter.fileName(m, 'hwp'),
     mimeType: 'application/x-hwp',
   ),
 };
+
+/// HWP 칸 설정: 양식을 올린 템플릿이면 그 설정, 아니면 내장 버서커 양식.
+Map<String, HwpFieldKind> hwpFieldKindsFor(Template? template) =>
+    template != null && template.hasHwpForm
+    ? template.hwpFields
+    : berserkerHwpFieldKinds;
 
 /// 회의를 만든 사용자 템플릿(내장·기본 양식이거나 지워졌으면 null).
 Template? meetingTemplate(WidgetRef ref, Meeting m) {
@@ -68,8 +73,8 @@ Template? meetingTemplate(WidgetRef ref, Meeting m) {
 }
 
 /// 회의록 파일을 만들어 내려받는다. 실패하면 스낵바로 알린다.
-/// HWP는 먼저 장소·진행자·기록자·참석자를 묻고, 입력한 값을 회의에 저장해
-/// 다음에 미리 채운다(저장에 실패해도 내려받기는 한다).
+/// HWP는 먼저 앱이 채울 수 없는 칸(장소·진행자·기록자·참석자, 빈칸)을 묻고,
+/// 입력한 값을 회의에 저장해 다음에 미리 채운다(저장에 실패해도 내려받기는 한다).
 Future<void> downloadMinutes(
   BuildContext context,
   WidgetRef ref,
@@ -78,30 +83,22 @@ Future<void> downloadMinutes(
 ) async {
   var meeting = m;
   if (format == MinutesFormat.hwp) {
-    final info = await askHwpInfo(context, m);
-    if (info == null || !context.mounted) return;
-    meeting = m.copyWith(
-      place: info.place,
-      host: info.host,
-      recorder: info.recorder,
-      participants: info.participants,
-    );
-    if (info.place != (m.place ?? '') ||
-        info.host != (m.host ?? '') ||
-        info.recorder != (m.recorder ?? '') ||
-        info.participants != m.participantList.join(', ')) {
-      try {
-        await ref
-            .read(meetingRepositoryProvider)
-            .updateHwpInfo(
-              m.id,
-              place: info.place,
-              host: info.host,
-              recorder: info.recorder,
-              participants: info.participants,
-            );
-      } catch (_) {}
-    }
+    final kinds = hwpFieldKindsFor(meetingTemplate(ref, m));
+    final answers = await askHwpInfo(context, hwpAskFields(m, kinds));
+    if (answers == null || !context.mounted) return;
+    meeting = applyHwpAnswers(m, kinds, answers);
+    try {
+      await ref
+          .read(meetingRepositoryProvider)
+          .updateHwpInfo(
+            m.id,
+            place: meeting.place ?? '',
+            host: meeting.host ?? '',
+            recorder: meeting.recorder ?? '',
+            participants: meeting.participants ?? '',
+            extra: meeting.hwpExtra,
+          );
+    } catch (_) {}
   }
   if (!context.mounted) return;
   try {

@@ -35,6 +35,11 @@ class Template {
 
   /// HWP 양식의 칸 이름 → 채울 내용.
   final Map<String, HwpFieldKind> hwpFields;
+
+  /// 이 템플릿으로 만든 회의에 미리 넣을 장소·진행자·기록자(HWP 칸).
+  final String? place;
+  final String? host;
+  final String? recorder;
   final DateTime? createdAt;
 
   Template({
@@ -46,6 +51,9 @@ class Template {
     this.markdown,
     this.hwpForm,
     this.hwpFields = const {},
+    this.place,
+    this.host,
+    this.recorder,
     this.createdAt,
   });
 
@@ -64,6 +72,9 @@ class Template {
         d['participants'],
       ).where((e) => e.trim().isNotEmpty).toList(),
       markdown: d['markdown'] as String?,
+      place: d['place'] as String?,
+      host: d['host'] as String?,
+      recorder: d['recorder'] as String?,
       hwpForm: switch (d['hwpForm']) {
         final Blob b => b.bytes,
         _ => null,

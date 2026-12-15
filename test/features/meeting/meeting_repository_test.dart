@@ -36,6 +36,30 @@ void main() {
     return id;
   }
 
+  test('create: 템플릿의 장소·진행자·기록자를 물려받고, HWP 정보를 고쳐 저장한다', () async {
+    final id = await repo.create(
+      title: '주간 회의',
+      audioFileName: 'a.mp3',
+      sectionTitles: const [],
+      place: '3층',
+      host: '홍길동',
+      recorder: ' ',
+    );
+    var m = Meeting.fromFirestore(await db.doc('meetings/$id').get());
+    expect((m.place, m.host, m.recorder), ('3층', '홍길동', null));
+
+    await repo.updateHwpInfo(
+      id,
+      place: '',
+      host: '김철수',
+      recorder: '이영희',
+      participants: '김철수, 이영희',
+    );
+    m = Meeting.fromFirestore(await db.doc('meetings/$id').get());
+    expect((m.place, m.host, m.recorder), (null, '김철수', '이영희'));
+    expect(m.participantList, ['김철수', '이영희']);
+  });
+
   test(
     'create: status=transcribing, sectionTitles와 templateId를 저장한다',
     () async {

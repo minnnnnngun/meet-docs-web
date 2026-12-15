@@ -1,98 +1,96 @@
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/app_modal.dart';
-import '../model/meeting_model.dart';
+import '../../template/model/hwp_form.dart';
 
-typedef HwpInfo = ({
-  String place,
-  String host,
-  String recorder,
-  String participants,
-});
+typedef HwpAskField = ({String label, HwpFieldKind kind, String value});
 
-/// HWP로 내려받기 전에 녹음으로는 알 수 없는 칸(장소·진행자·기록자·참석자)을 묻는다.
-/// 회의에 저장된 값을 미리 채운다. 취소하면 null.
-Future<HwpInfo?> askHwpInfo(BuildContext context, Meeting m) =>
-    showAppModal<HwpInfo>(
-      context: context,
-      builder: (_) => _HwpInfoDialog(meeting: m),
-    );
+/// 글이 길어질 수 있는 칸(여러 줄로 입력받는다).
+const _multiline = {
+  HwpFieldKind.none,
+  HwpFieldKind.agenda,
+  HwpFieldKind.content,
+  HwpFieldKind.summary,
+  HwpFieldKind.decisions,
+  HwpFieldKind.notice,
+};
+
+/// HWP로 내려받기 전에 앱이 채울 수 없는 칸을 사용자에게 묻는다.
+/// [fields]의 지금 값을 미리 채운다. 칸 이름 → 입력한 글, 취소하면 null.
+Future<Map<String, String>?> askHwpInfo(
+  BuildContext context,
+  List<HwpAskField> fields,
+) => showAppModal<Map<String, String>>(
+  context: context,
+  builder: (_) => _HwpInfoDialog(fields: fields),
+);
 
 class _HwpInfoDialog extends StatefulWidget {
-  const _HwpInfoDialog({required this.meeting});
+  const _HwpInfoDialog({required this.fields});
 
-  final Meeting meeting;
+  final List<HwpAskField> fields;
 
   @override
   State<_HwpInfoDialog> createState() => _HwpInfoDialogState();
 }
 
 class _HwpInfoDialogState extends State<_HwpInfoDialog> {
-  late final _place = TextEditingController(text: widget.meeting.place);
-  late final _host = TextEditingController(text: widget.meeting.host);
-  late final _recorder = TextEditingController(text: widget.meeting.recorder);
-  late final _participants = TextEditingController(
-    text: widget.meeting.participantList.join(', '),
-  );
+  late final _controllers = [
+    for (final f in widget.fields) TextEditingController(text: f.value),
+  ];
 
   @override
   void dispose() {
-    for (final c in [_place, _host, _recorder, _participants]) {
+    for (final c in _controllers) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _submit() => Navigator.pop<HwpInfo>(context, (
-    place: _place.text.trim(),
-    host: _host.text.trim(),
-    recorder: _recorder.text.trim(),
-    participants: _participants.text
-        .split(',')
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty)
-        .join(', '),
-  ));
+  void _submit() => Navigator.pop<Map<String, String>>(context, {
+    for (final (i, f) in widget.fields.indexed)
+      f.label: _controllers[i].text.trim(),
+  });
 
-  Widget _field(
-    String label,
-    TextEditingController c,
-    String hint, {
-    bool autofocus = false,
-    bool last = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        AppModalLabel(label, optional: true),
-        const SizedBox(height: 6),
-        TextField(
-          key: ValueKey('hwp-info-$label'),
-          controller: c,
-          autofocus: autofocus,
-          style: const TextStyle(fontSize: 14),
-          decoration: appModalField(hintText: hint),
-          textInputAction: last ? TextInputAction.done : TextInputAction.next,
-          onSubmitted: last ? (_) => _submit() : null,
-        ),
-      ],
-    ),
-  );
+  String _hint(HwpFieldKind kind) => switch (kind) {
+    HwpFieldKind.place => '예: 3층 회의실',
+    HwpFieldKind.host => '예: 홍길동',
+    HwpFieldKind.recorder => '예: 김철수',
+    HwpFieldKind.participants => '쉼표로 구분 (예: 홍길동, 김철수)',
+    _ => '비워 두면 빈칸으로 나가요',
+  };
 
   @override
   Widget build(BuildContext context) => AppModal(
     title: '한글(HWP)로 내려받기',
-    subtitle: '녹음으로는 알 수 없는 칸이에요. 비워 두면 빈칸으로 나가요.',
+    subtitle: '앱이 채울 수 없는 칸이에요. 적어 두면 이 회의에 저장돼요.',
     icon: Icons.grid_on_outlined,
-    width: 480,
+    width: 520,
+    maxHeight: 720,
     content: Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _field('장소', _place, '예: 3층 회의실', autofocus: true),
-        _field('진행자', _host, '예: 홍길동'),
-        _field('기록자', _recorder, '예: 김철수'),
-        _field('참석자', _participants, '쉼표로 구분 (예: 홍길동, 김철수)', last: true),
+        for (final (i, f) in widget.fields.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppModalLabel(f.label, optional: true),
+                const SizedBox(height: 6),
+                TextField(
+                  key: ValueKey('hwp-info-${f.label}'),
+                  controller: _controllers[i],
+                  autofocus: i == 0,
+                  minLines: 1,
+                  maxLines: _multiline.contains(f.kind) ? 4 : 1,
+                  style: const TextStyle(fontSize: 14),
+                  decoration: appModalField(hintText: _hint(f.kind)),
+                ),
+              ],
+            ),
+          ),
       ],
     ),
     actions: [

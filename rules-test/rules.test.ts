@@ -233,6 +233,8 @@ describe('게스트(팀원 아님) 공간', () => {
     await assertSucceeds(t({ ...hwp, hwpForm: Bytes.fromUint8Array(new Uint8Array(300 * 1024)) }));
     await assertFails(t({ ...hwp, hwpForm: Bytes.fromUint8Array(new Uint8Array(300 * 1024 + 1)) }));
     await assertFails(t({ ...hwp, hwpForm: 'not-bytes' }));
+    await assertSucceeds(t({ ...hwp, place: '3층', host: '홍길동', recorder: '김철수' }));
+    await assertFails(t({ ...hwp, place: 'x'.repeat(201) }));
   });
 
   it('게스트 용어집은 glossary 한 문서, 200개까지', async () => {
@@ -255,6 +257,9 @@ describe('게스트(팀원 아님) 공간', () => {
     await assertFails(updateDoc(m, { title: 'x'.repeat(201) }));
     await assertSucceeds(updateDoc(m, { place: '3층', host: '홍길동', recorder: '김철수' }));
     await assertFails(updateDoc(m, { place: 'x'.repeat(201) }));
+    await assertSucceeds(updateDoc(m, { hwpExtra: { '비고': '메모' } }));
+    const many = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`k${i}`, 'v']));
+    await assertFails(updateDoc(m, { hwpExtra: many }));
     const a = doc(db, `users/u3/meetings/${id}/agendaItems/a`);
     await assertSucceeds(setDoc(a, { agenda: '예산', content: '내용' }));
     await assertFails(setDoc(a, { agenda: 'x'.repeat(301) }));

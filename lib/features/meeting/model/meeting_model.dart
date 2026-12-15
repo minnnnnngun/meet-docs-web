@@ -27,6 +27,9 @@ class Meeting {
   final String? host;
   final String? recorder;
 
+  /// 앱이 채울 내용이 없는 HWP 칸에 사용자가 적은 글(칸 이름 → 글).
+  final Map<String, String> hwpExtra;
+
   /// 참석자 이름 목록(쉼표로 저장된 [participants]를 나눈 것).
   List<String> get participantList => (participants ?? '')
       .split(',')
@@ -53,6 +56,7 @@ class Meeting {
     this.place,
     this.host,
     this.recorder,
+    this.hwpExtra = const {},
     this.updatedAt,
     this.agendaItems = const [],
   });
@@ -81,6 +85,11 @@ class Meeting {
       place: d['place'] as String?,
       host: d['host'] as String?,
       recorder: d['recorder'] as String?,
+      hwpExtra: {
+        if (d['hwpExtra'] case final Map<String, dynamic> m)
+          for (final e in m.entries)
+            if (e.value is String) e.key: e.value as String,
+      },
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       // 필드는 있는데 비어 있으면 서버 시각을 기다리는 중(방금 쓴 것) — 지금으로 본다.
       updatedAt:
@@ -112,6 +121,7 @@ class Meeting {
     String? place,
     String? host,
     String? recorder,
+    Map<String, String>? hwpExtra,
   }) => Meeting(
     id: id,
     title: title ?? this.title,
@@ -127,6 +137,7 @@ class Meeting {
     place: place ?? this.place,
     host: host ?? this.host,
     recorder: recorder ?? this.recorder,
+    hwpExtra: hwpExtra ?? this.hwpExtra,
     createdAt: createdAt,
     updatedAt: updatedAt,
     agendaItems: agendaItems ?? this.agendaItems,
