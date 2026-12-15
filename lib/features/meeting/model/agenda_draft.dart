@@ -21,6 +21,7 @@ class AgendaDraft {
     required this.actions,
     required this.decision,
     required this.checkedByText,
+    this.checkedAtByText = const {},
   });
 
   factory AgendaDraft.fromItem(AgendaItem item) => AgendaDraft._(
@@ -35,6 +36,11 @@ class AgendaDraft {
     checkedByText: {
       for (var i = 0; i < item.actionItems.length; i++)
         item.actionItems[i]: item.isActionChecked(i),
+    },
+    checkedAtByText: {
+      for (var i = 0; i < item.actionItems.length; i++)
+        item.actionItems[i]:
+            item.actionCheckedTime(i)?.millisecondsSinceEpoch ?? 0,
     },
   );
 
@@ -62,6 +68,9 @@ class AgendaDraft {
   /// 원래 할 일 글자 → 체크 여부. 수정 후에도 같은 글자면 체크를 이어받는다.
   final Map<String, bool> checkedByText;
 
+  /// 원래 할 일 글자 → 체크한 시각(밀리초, 모르면 0).
+  final Map<String, int> checkedAtByText;
+
   bool get isBlank => [
     agenda,
     content,
@@ -87,6 +96,10 @@ class AgendaDraft {
       completedItems: linesToList(completed),
       actionItems: actionItems,
       actionChecked: [for (final a in actionItems) checkedByText[a] ?? false],
+      actionCheckedAt: [
+        for (final a in actionItems)
+          (checkedByText[a] ?? false) ? checkedAtByText[a] ?? 0 : 0,
+      ],
     );
   }
 }

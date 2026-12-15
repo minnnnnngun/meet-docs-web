@@ -8,11 +8,12 @@ void main() {
     expect(inlineLimitBytes * 4 / 3 < 20 * mb, isTrue);
   });
 
-  test('작고 짧은 파일은 원본 그대로', () {
-    expect(planAudio(10 * mb, 300), AudioPlan.inline);
+  test('작고 3분 이하인 파일은 원본 그대로', () {
+    expect(planAudio(3 * mb, 180), AudioPlan.inline);
   });
 
-  test('작아도 10분이 넘으면 잘라서 보낸다(저음질 긴 녹음)', () {
+  test('3분이 넘으면 나눠서 동시에 받아쓴다', () {
+    expect(planAudio(3 * mb, 181), AudioPlan.chunk);
     expect(planAudio(10 * mb, 2400), AudioPlan.chunk);
   });
 
@@ -21,7 +22,7 @@ void main() {
   });
 
   test('크면 잘라서 보낸다', () {
-    expect(planAudio(40 * mb, 300), AudioPlan.chunk);
+    expect(planAudio(40 * mb, 120), AudioPlan.chunk);
   });
 
   test('2시간이 넘으면 거부한다', () {

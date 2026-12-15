@@ -216,8 +216,9 @@ class MeetingRepository {
     int index,
     bool checked,
     String text,
-  ) => _updateActions(meetingId, itemId, index, text, (items, checks, i) {
+  ) => _updateActions(meetingId, itemId, index, text, (items, checks, at, i) {
     checks[i] = checked;
+    at[i] = checked ? _now().millisecondsSinceEpoch : 0;
   });
 
   Future<void> deleteActionItem(
@@ -225,9 +226,10 @@ class MeetingRepository {
     String itemId,
     int index,
     String text,
-  ) => _updateActions(meetingId, itemId, index, text, (items, checks, i) {
+  ) => _updateActions(meetingId, itemId, index, text, (items, checks, at, i) {
     items.removeAt(i);
     checks.removeAt(i);
+    at.removeAt(i);
   });
 
   /// actionChecked는 actionItems보다 짧을 수 있어 먼저 길이를 맞춘 뒤 고친다.
@@ -236,7 +238,13 @@ class MeetingRepository {
     String itemId,
     int index,
     String text,
-    void Function(List<String> items, List<bool> checks, int index) change,
+    void Function(
+      List<String> items,
+      List<bool> checks,
+      List<int> checkedAt,
+      int index,
+    )
+    change,
   ) => _db.runTransaction((tx) async {
     final ref = _items(meetingId).doc(itemId);
     final item = AgendaItem.fromFirestore(await tx.get(ref));
@@ -244,12 +252,20 @@ class MeetingRepository {
     final checks = [
       for (var i = 0; i < items.length; i++) item.isActionChecked(i),
     ];
+    final checkedAt = [
+      for (var i = 0; i < items.length; i++)
+        item.actionCheckedTime(i)?.millisecondsSinceEpoch ?? 0,
+    ];
     final i = index < items.length && items[index] == text
         ? index
         : items.indexOf(text);
     if (i < 0) return;
-    change(items, checks, i);
-    tx.update(ref, {'actionItems': items, 'actionChecked': checks});
+    change(items, checks, checkedAt, i);
+    tx.update(ref, {
+      'actionItems': items,
+      'actionChecked': checks,
+      'actionCheckedAt': checkedAt,
+    });
     tx.update(_meetings.doc(meetingId), _touch);
   });
 }

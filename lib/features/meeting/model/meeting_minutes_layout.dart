@@ -85,6 +85,13 @@ class MeetingMinutesLayout {
 
   String numberedTitle(int index) => '${index + 1}. ${sections[index].title}';
 
+  /// 모든 안건의 '한 일'을 한곳에 모은 것(안건마다 붙이지 않는다).
+  List<String> get completed => [
+    for (final section in sections)
+      for (final item in section.items) ...item.completedItems,
+    for (final item in other) ...item.completedItems,
+  ].where((c) => c.trim().isNotEmpty).toList();
+
   String toMarkdown() {
     final blocks = [
       '## 회의 안건',
@@ -112,6 +119,15 @@ class MeetingMinutesLayout {
       _appendDiscussion(blocks, item);
       _appendText(blocks, item.decision, label: '결론');
     }
+
+    final done = completed;
+    if (done.isNotEmpty) {
+      blocks.addAll([
+        '---',
+        '## 한 일',
+        [for (final c in done) '- ${_escape(c)}'].join('\n'),
+      ]);
+    }
     return '${blocks.join('\n\n')}\n';
   }
 
@@ -119,7 +135,6 @@ class MeetingMinutesLayout {
     _appendText(blocks, item.content);
     _appendList(blocks, '주요 의견', item.discussions);
     _appendList(blocks, '발언자별 정리', item.speakerPoints);
-    _appendList(blocks, '한 일', item.completedItems);
     _appendList(blocks, '할 일', item.actionItems, checked: item.isActionChecked);
   }
 

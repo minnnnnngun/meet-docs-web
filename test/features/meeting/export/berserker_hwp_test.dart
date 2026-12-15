@@ -3,6 +3,7 @@ import 'package:meet_docs_web/features/meeting/export/berserker_hwp.dart';
 import 'package:meet_docs_web/features/meeting/model/meeting_minutes_layout.dart';
 import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
 import 'package:meet_docs_web/features/processing/ai/prompts.dart';
+import 'package:meet_docs_web/features/template/model/hwp_form.dart';
 import 'package:meet_docs_web/features/template/model/template_model.dart';
 
 void main() {
@@ -57,12 +58,35 @@ void main() {
     expect(prompt, contains('기본 회의록 양식'));
     expect(prompt, contains(berserkerNoticeTitle));
     expect(prompt, isNot(contains(berserkerFormMarker)));
-    expect(analyzePrompt('원문', const []), isNot(contains(berserkerNoticeTitle)));
+    expect(
+      analyzePrompt('원문', const []),
+      isNot(contains(berserkerNoticeTitle)),
+    );
 
     final layout = MeetingMinutesLayout(
       const [],
       sectionTitles: const [berserkerFormMarker],
     );
     expect(layout.sections.map((s) => s.heading), ['안건 1', '안건 2', '안건 3']);
+  });
+
+  test('사용자 양식은 칸마다 고른 내용으로 채우고, 비워 두기 칸은 넣지 않는다', () {
+    final m = meeting([
+      AgendaItem(
+        agenda: '배포',
+        order: 0,
+        decision: '금요일',
+        completedItems: ['서버 세팅'],
+      ),
+    ]);
+    expect(
+      hwpFieldsFor(m, const {
+        '회의명': HwpFieldKind.title,
+        '결정 사항': HwpFieldKind.decisions,
+        '진행 사항': HwpFieldKind.completed,
+        '장소': HwpFieldKind.none,
+      }),
+      {'회의명': '주간 회의', '결정 사항': '1. 배포: 금요일', '진행 사항': '- 서버 세팅'},
+    );
   });
 }

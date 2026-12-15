@@ -1,15 +1,20 @@
 import 'dart:typed_data';
 
+import 'chunk_plan.dart';
+
 /// 이 크기 이하·이 길이 이하 파일은 원본 그대로 Gemini에 보낸다.
 /// 요청 한도는 약 20MB이고 base64로 보내면 4/3배가 되므로 14MB로 둔다.
 const inlineLimitBytes = 14 * 1024 * 1024;
 
-/// 한 번에 받아쓰게 하는 최대 길이(초). 길면 출력 한도에 걸려 끊길 수 있다.
-const inlineMaxDurationSec = 600;
+/// 원본 그대로 한 번에 보내는 최대 길이(초). 이보다 길면 나눠서 동시에 받아쓰는 게 빠르다.
+const inlineMaxDurationSec = minChunkSeconds * 2;
 
-/// 디코딩해 자를 때의 표본화율과 조각 길이.
+/// 동시에 받아쓰는 조각 수. 무료 등급 분당 한도에 덜 걸리도록 3개로 둔다.
+const transcribeConcurrency = 3;
+
+/// 디코딩해 자를 때의 표본화율과 가장 긴 조각 길이(초).
 const targetSampleRate = 16000;
-const chunkSeconds = 420;
+const chunkSeconds = maxChunkSeconds;
 
 /// 브라우저 메모리 보호를 위한 최대 길이(초).
 const maxDurationSec = 7200;

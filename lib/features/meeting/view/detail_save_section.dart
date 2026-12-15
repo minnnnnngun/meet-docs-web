@@ -89,7 +89,12 @@ class _SaveSectionState extends ConsumerState<_SaveSection> {
 
   Future<void> _downloadFile(MinutesFormat format, String platform) async {
     setState(() => _loadingPlatform = platform);
-    await downloadMinutes(context, widget.meeting, format);
+    await downloadMinutes(
+      context,
+      widget.meeting,
+      format,
+      template: meetingTemplate(ref, widget.meeting),
+    );
     if (mounted) setState(() => _loadingPlatform = null);
   }
 

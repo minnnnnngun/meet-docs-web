@@ -2,7 +2,10 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:typed_data';
+
 import 'package:meet_docs_web/features/template/data/template_repository.dart';
+import 'package:meet_docs_web/features/template/model/hwp_form.dart';
 import 'package:meet_docs_web/features/template/model/template_model.dart';
 import 'package:meet_docs_web/features/template/provider/template_provider.dart';
 import 'package:meet_docs_web/features/template/view/minutes_layout_preview.dart';
@@ -67,7 +70,7 @@ void main() {
 
   testWidgets('마크다운으로 양식을 직접 만들면 ## 제목이 칸으로 저장된다', (tester) async {
     await pumpForm(tester);
-    await tester.tap(find.text('마크다운으로 직접 만들기'));
+    await tester.tap(find.text('마크다운'));
     await tester.pumpAndSettle();
 
     await tester.enterText(
@@ -93,7 +96,7 @@ void main() {
 
   testWidgets('마크다운에 ## 제목이 없거나 이름이 없으면 저장하지 않는다', (tester) async {
     await pumpForm(tester);
-    await tester.tap(find.text('마크다운으로 직접 만들기'));
+    await tester.tap(find.text('마크다운'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('template-markdown')),
@@ -108,5 +111,45 @@ void main() {
     await tester.pump();
     expect(find.text('## 제목을 한 개 이상 써 주세요. 각 제목이 회의록의 칸이 돼요.'), findsOneWidget);
     expect((await db.collection('templates').get()).docs, isEmpty);
+  });
+
+  testWidgets('HWP 양식 모드에서 파일 없이 저장하면 안내한다', (tester) async {
+    await pumpForm(tester);
+    await tester.tap(find.text('한글(HWP) 양식'));
+    await tester.pumpAndSettle();
+    expect(find.text('HWP 파일 선택'), findsOneWidget);
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(find.text('HWP 양식 파일을 올려 주세요.'), findsOneWidget);
+    expect((await db.collection('templates').get()).docs, isEmpty);
+  });
+
+  test('HWP 양식과 칸 설정을 저장하고 다시 읽는다', () async {
+    final db = FakeFirebaseFirestore();
+    final repo = TemplateRepository(db, () => 'member@example.com');
+    await repo.create(
+      name: '동아리 회의록',
+      agendaItems: const [],
+      participants: const [],
+      hwpForm: Uint8List.fromList([1, 2, 3]),
+      hwpFields: const {'일 시': HwpFieldKind.date, '장소': HwpFieldKind.none},
+    );
+    final t = Template.fromFirestore(
+      (await db.collection('templates').get()).docs.single,
+    );
+    expect(t.hasHwpForm, isTrue);
+    expect(t.hwpForm, [1, 2, 3]);
+    expect(t.hwpFields, {'일 시': HwpFieldKind.date, '장소': HwpFieldKind.none});
+  });
+
+  test('HWP 칸 이름으로 채울 내용을 짐작한다', () {
+    expect(guessHwpFieldKind('일  시'), HwpFieldKind.date);
+    expect(guessHwpFieldKind('참석자'), HwpFieldKind.participants);
+    expect(guessHwpFieldKind('안 건'), HwpFieldKind.agenda);
+    expect(guessHwpFieldKind('회의내용'), HwpFieldKind.content);
+    expect(guessHwpFieldKind('시설과의협의사항'), HwpFieldKind.summary);
+    expect(guessHwpFieldKind('기타 / 알림'), HwpFieldKind.notice);
+    expect(guessHwpFieldKind('결정 사항'), HwpFieldKind.decisions);
+    expect(guessHwpFieldKind('장 소'), HwpFieldKind.none);
   });
 }

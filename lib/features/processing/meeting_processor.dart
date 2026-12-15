@@ -9,9 +9,6 @@ import 'audio/audio_preparer.dart';
 const _minuteLimitMessage = 'AI 사용량이 잠시 몰렸습니다. 1분쯤 뒤 다시 시도해 주세요';
 const _genericMessage = '처리 중 오류가 발생했습니다. 다시 시도해 주세요';
 
-/// 동시에 받아쓰는 조각 수. 무료 등급 분당 한도에 덜 걸리도록 3개로 둔다.
-const transcribeConcurrency = 3;
-
 /// 브라우저에서 음성 → 받아쓰기 → 안건 정리 → 저장을 실행한다.
 /// 예외를 밖으로 던지지 않고, 실패는 회의 문서의 status/error로 남긴다.
 class MeetingProcessor {

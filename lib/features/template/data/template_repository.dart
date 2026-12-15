@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/firebase/data_scope.dart';
+import '../model/hwp_form.dart';
 import '../model/template_model.dart';
 
 class TemplateRepository {
@@ -28,6 +31,8 @@ class TemplateRepository {
     required List<String> agendaItems,
     required List<String> participants,
     String? markdown,
+    Uint8List? hwpForm,
+    Map<String, HwpFieldKind> hwpFields = const {},
   }) async {
     final ref = _templates.doc();
     await ref.set({
@@ -36,6 +41,9 @@ class TemplateRepository {
       'agendaItems': agendaItems,
       'participants': participants,
       if (markdown != null) 'markdown': markdown,
+      if (hwpForm != null) 'hwpForm': Blob(hwpForm),
+      if (hwpForm != null)
+        'hwpFields': {for (final e in hwpFields.entries) e.key: e.value.name},
       'createdAt': FieldValue.serverTimestamp(),
       'createdBy': _currentEmail(),
     });

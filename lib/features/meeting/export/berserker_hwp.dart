@@ -1,3 +1,4 @@
+import '../../template/model/hwp_form.dart';
 import '../model/meeting_minutes_layout.dart';
 import '../model/meeting_model.dart';
 
@@ -16,11 +17,10 @@ bool _isNotice(String title) {
   return t == '기타' || t.contains('알림') || t.contains('공지');
 }
 
-/// 버서커 회의록 HWP 양식의 칸 이름 → 채울 내용.
-/// 안건 제목이 '기타 / 알림'인 항목은 그 칸으로, 나머지는 안건 칸(제목 목록)과
-/// 회의 내용 칸(안건별 정리)에 넣는다. 시설과의 협의사항 칸에는 안건 1~3을
-/// 한 문장씩 정리해 넣는다. 한 일·할 일은 HWP에 적지 않는다.
-Map<String, String> berserkerHwpFields(Meeting m) {
+/// 회의에서 HWP 칸 종류마다 채울 글을 만든다.
+/// 안건 제목이 '기타 / 알림'인 항목은 알림 칸으로, 나머지는 안건으로 본다.
+/// 할 일은 HWP에 적지 않는다.
+Map<HwpFieldKind, String> hwpFieldValues(Meeting m) {
   final sorted = m.agendaItems.indexed.toList()
     ..sort((a, b) {
       final order = a.$2.order.compareTo(b.$2.order);
@@ -29,17 +29,13 @@ Map<String, String> berserkerHwpFields(Meeting m) {
   final topics = <AgendaItem>[];
   final notice = <AgendaItem>[];
   for (final (_, item) in sorted) {
-    final title = cleanAgendaTitle(item.agenda);
-    if (_isNotice(title)) {
-      notice.add(item);
-    } else {
-      topics.add(item);
-    }
+    (_isNotice(cleanAgendaTitle(item.agenda)) ? notice : topics).add(item);
   }
 
   final agenda = <String>[];
   final content = <String>[];
   final summary = <String>[];
+  final decisions = <String>[];
   for (final (i, item) in topics.indexed) {
     final title = MeetingMinutesLayout.topicName(item);
     final name = title.isEmpty ? '안건 ${i + 1}' : title;
@@ -53,17 +49,41 @@ Map<String, String> berserkerHwpFields(Meeting m) {
       final sentence = _summary(item);
       if (sentence.isNotEmpty) summary.add('${i + 1}. $name: $sentence');
     }
+    final decision = _line(item.decision ?? '');
+    if (decision.isNotEmpty) decisions.add('${i + 1}. $name: $decision');
   }
 
   return {
-    '일시': hwpDateTime(m.createdAt),
-    '참석자': m.participantList.join(', '),
-    '안건': agenda.join('\n'),
-    '회의내용': content.join('\n'),
-    '시설과의협의사항': summary.join('\n'),
-    '기타/알림': [for (final item in notice) ..._details(item)].join('\n'),
+    HwpFieldKind.date: hwpDateTime(m.createdAt),
+    HwpFieldKind.title: m.title.trim(),
+    HwpFieldKind.participants: m.participantList.join(', '),
+    HwpFieldKind.agenda: agenda.join('\n'),
+    HwpFieldKind.content: content.join('\n'),
+    HwpFieldKind.summary: summary.join('\n'),
+    HwpFieldKind.decisions: decisions.join('\n'),
+    HwpFieldKind.completed: [
+      for (final item in sorted)
+        for (final c in item.$2.completedItems)
+          if (_line(c).isNotEmpty) '- ${_line(c)}',
+    ].join('\n'),
+    HwpFieldKind.notice: [
+      for (final item in notice) ..._details(item),
+    ].join('\n'),
   };
 }
+
+/// 양식 칸 이름 → 채울 글. [kinds]는 칸 이름 → 칸 종류.
+Map<String, String> hwpFieldsFor(Meeting m, Map<String, HwpFieldKind> kinds) {
+  final values = hwpFieldValues(m);
+  return {
+    for (final MapEntry(:key, :value) in kinds.entries)
+      if (value != HwpFieldKind.none) key: values[value] ?? '',
+  };
+}
+
+/// 내장 버서커 회의록 양식에 채울 글.
+Map<String, String> berserkerHwpFields(Meeting m) =>
+    hwpFieldsFor(m, berserkerHwpFieldKinds);
 
 String _line(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 

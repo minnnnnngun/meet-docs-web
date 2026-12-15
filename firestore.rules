@@ -44,18 +44,22 @@ service cloud.firestore {
         && maxLen(d, 'speakerPoints', 200)
         && maxLen(d, 'completedItems', 200)
         && maxLen(d, 'actionItems', 200)
-        && maxLen(d, 'actionChecked', 200);
+        && maxLen(d, 'actionChecked', 200)
+        && maxLen(d, 'actionCheckedAt', 200);
     }
 
     function guestTemplateOk(d) {
       return d.keys().hasOnly(['name', 'description', 'agendaItems',
                                'participants', 'markdown', 'createdAt',
-                               'createdBy'])
+                               'createdBy', 'hwpForm', 'hwpFields'])
         && maxLen(d, 'name', 100)
         && maxLen(d, 'description', 500)
         && maxLen(d, 'agendaItems', 30)
         && maxLen(d, 'participants', 50)
-        && maxLen(d, 'markdown', 5000);
+        && maxLen(d, 'markdown', 5000)
+        && (!('hwpForm' in d) || (d.hwpForm is bytes
+                                  && d.hwpForm.size() <= 307200))
+        && maxLen(d, 'hwpFields', 60);
     }
 
     // ── 팀 공간: 팀원 전원이 함께 쓴다 ──

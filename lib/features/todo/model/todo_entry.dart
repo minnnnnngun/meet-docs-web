@@ -9,6 +9,9 @@ class TodoEntry {
   final String text;
   final bool checked;
 
+  /// 체크한 시각(체크 안 했거나 모르면 null).
+  final DateTime? checkedAt;
+
   const TodoEntry({
     required this.meetingId,
     required this.meetingTitle,
@@ -18,5 +21,6 @@ class TodoEntry {
     required this.index,
     required this.text,
     required this.checked,
+    this.checkedAt,
   });
 }

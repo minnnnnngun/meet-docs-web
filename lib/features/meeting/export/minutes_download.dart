@@ -2,24 +2,29 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../core/utils/web_download.dart';
+import '../../template/model/template_model.dart';
+import '../../template/provider/template_provider.dart';
 import '../model/meeting_model.dart';
 import 'berserker_hwp.dart';
 import 'hwp_filler.dart';
 import 'minutes_exporter.dart';
 
-/// hwp: 버서커 회의록 HWP 양식에 채운 한글 파일.
+/// hwp: 회의 템플릿의 HWP 양식(없으면 내장 버서커 양식)에 채운 한글 파일.
 enum MinutesFormat { markdown, pdf, docx, hwp }
 
 typedef MinutesFile = ({Uint8List bytes, String name, String mimeType});
 
 /// 회의록을 [format] 파일로 만든다(브라우저에서 생성).
+/// [template]은 회의를 만든 템플릿. HWP 양식을 올린 템플릿이면 그 양식에 채운다.
 Future<MinutesFile> buildMinutesFile(
   Meeting m,
-  MinutesFormat format,
-) async => switch (format) {
+  MinutesFormat format, {
+  Template? template,
+}) async => switch (format) {
   MinutesFormat.markdown => (
     bytes: Uint8List.fromList(utf8.encode(MinutesExporter.toMarkdown(m))),
     name: MinutesExporter.fileName(m, 'md'),
@@ -37,20 +42,37 @@ Future<MinutesFile> buildMinutesFile(
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   ),
   MinutesFormat.hwp => (
-    bytes: await fillHwpForm(berserkerHwpFields(m)),
+    bytes: template != null && template.hasHwpForm
+        ? await fillHwpForm(
+            hwpFieldsFor(m, template.hwpFields),
+            form: template.hwpForm,
+          )
+        : await fillHwpForm(berserkerHwpFields(m)),
     name: MinutesExporter.fileName(m, 'hwp'),
     mimeType: 'application/x-hwp',
   ),
 };
 
+/// 회의를 만든 사용자 템플릿(내장·기본 양식이거나 지워졌으면 null).
+Template? meetingTemplate(WidgetRef ref, Meeting m) {
+  final id = m.templateId;
+  if (id == null) return null;
+  for (final t
+      in ref.read(templatesProvider).valueOrNull ?? const <Template>[]) {
+    if (t.id == id) return t;
+  }
+  return null;
+}
+
 /// 회의록 파일을 만들어 내려받는다. 실패하면 스낵바로 알린다.
 Future<void> downloadMinutes(
   BuildContext context,
   Meeting m,
-  MinutesFormat format,
-) async {
+  MinutesFormat format, {
+  Template? template,
+}) async {
   try {
-    final f = await buildMinutesFile(m, format);
+    final f = await buildMinutesFile(m, format, template: template);
     downloadBytes(f.bytes, f.name, mimeType: f.mimeType);
   } catch (e) {
     if (context.mounted) {
@@ -78,21 +100,28 @@ Future<void> copyMinutes(BuildContext context, Meeting m) async {
 }
 
 /// 복사·Markdown·PDF·HWP 버튼.
-class MinutesDownloadButtons extends StatefulWidget {
+class MinutesDownloadButtons extends ConsumerStatefulWidget {
   const MinutesDownloadButtons({super.key, required this.meeting});
 
   final Meeting meeting;
 
   @override
-  State<MinutesDownloadButtons> createState() => _MinutesDownloadButtonsState();
+  ConsumerState<MinutesDownloadButtons> createState() =>
+      _MinutesDownloadButtonsState();
 }
 
-class _MinutesDownloadButtonsState extends State<MinutesDownloadButtons> {
+class _MinutesDownloadButtonsState
+    extends ConsumerState<MinutesDownloadButtons> {
   MinutesFormat? _busy;
 
   Future<void> _download(MinutesFormat format) async {
     setState(() => _busy = format);
-    await downloadMinutes(context, widget.meeting, format);
+    await downloadMinutes(
+      context,
+      widget.meeting,
+      format,
+      template: meetingTemplate(ref, widget.meeting),
+    );
     if (mounted) setState(() => _busy = null);
   }
 

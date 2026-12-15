@@ -8,6 +8,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  Bytes,
   collection,
   collectionGroup,
   doc,
@@ -228,6 +229,10 @@ describe('게스트(팀원 아님) 공간', () => {
     await assertFails(t({ ...ok, junk: 'x'.repeat(1000) }));
     await assertSucceeds(t({ ...ok, markdown: '## a\n## b' }));
     await assertFails(t({ ...ok, markdown: 'x'.repeat(5001) }));
+    const hwp = { ...ok, agendaItems: [], hwpFields: { '일시': 'date' } };
+    await assertSucceeds(t({ ...hwp, hwpForm: Bytes.fromUint8Array(new Uint8Array(300 * 1024)) }));
+    await assertFails(t({ ...hwp, hwpForm: Bytes.fromUint8Array(new Uint8Array(300 * 1024 + 1)) }));
+    await assertFails(t({ ...hwp, hwpForm: 'not-bytes' }));
   });
 
   it('게스트 용어집은 glossary 한 문서, 200개까지', async () => {

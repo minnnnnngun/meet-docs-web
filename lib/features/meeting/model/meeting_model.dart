@@ -124,6 +124,9 @@ class AgendaItem {
   final List<String> actionItems;
   final List<bool> actionChecked;
 
+  /// 할 일을 체크한 시각(밀리초). 0이면 체크 안 했거나 기록 전에 체크한 것.
+  final List<int> actionCheckedAt;
+
   AgendaItem({
     this.id = '',
     required this.agenda,
@@ -135,6 +138,7 @@ class AgendaItem {
     this.completedItems = const [],
     this.actionItems = const [],
     this.actionChecked = const [],
+    this.actionCheckedAt = const [],
   });
 
   factory AgendaItem.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -152,6 +156,11 @@ class AgendaItem {
       actionChecked: d['actionChecked'] is List
           ? (d['actionChecked'] as List).map((e) => e == true).toList()
           : const [],
+      actionCheckedAt: d['actionCheckedAt'] is List
+          ? (d['actionCheckedAt'] as List)
+                .map((e) => e is num ? e.toInt() : 0)
+                .toList()
+          : const [],
     );
   }
 
@@ -165,25 +174,37 @@ class AgendaItem {
     'completedItems': completedItems,
     'actionItems': actionItems,
     'actionChecked': actionChecked,
+    'actionCheckedAt': actionCheckedAt,
   };
 
   // index 위치의 할 일이 체크됐는지 (배열이 짧으면 false)
   bool isActionChecked(int index) =>
       index < actionChecked.length && actionChecked[index];
 
-  AgendaItem copyWith({List<String>? actionItems, List<bool>? actionChecked}) =>
-      AgendaItem(
-        id: id,
-        agenda: agenda,
-        order: order,
-        content: content,
-        discussions: discussions,
-        speakerPoints: speakerPoints,
-        decision: decision,
-        completedItems: completedItems,
-        actionItems: actionItems ?? this.actionItems,
-        actionChecked: actionChecked ?? this.actionChecked,
-      );
+  /// index 위치의 할 일을 체크한 시각(모르면 null).
+  DateTime? actionCheckedTime(int index) {
+    if (!isActionChecked(index) || index >= actionCheckedAt.length) return null;
+    final ms = actionCheckedAt[index];
+    return ms > 0 ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+  }
+
+  AgendaItem copyWith({
+    List<String>? actionItems,
+    List<bool>? actionChecked,
+    List<int>? actionCheckedAt,
+  }) => AgendaItem(
+    id: id,
+    agenda: agenda,
+    order: order,
+    content: content,
+    discussions: discussions,
+    speakerPoints: speakerPoints,
+    decision: decision,
+    completedItems: completedItems,
+    actionItems: actionItems ?? this.actionItems,
+    actionChecked: actionChecked ?? this.actionChecked,
+    actionCheckedAt: actionCheckedAt ?? this.actionCheckedAt,
+  );
 }
 
 /// Firestore 배열 필드를 문자열 목록으로. 배열이 아니면 빈 목록, null 항목은 버린다.

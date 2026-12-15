@@ -63,6 +63,11 @@ class FixedMeetingMinutes extends StatelessWidget {
             ],
           ],
         ),
+        if (minutes.completed.isNotEmpty)
+          _MinutesSection(
+            title: '한 일',
+            children: [_MinutesList(label: '', items: minutes.completed)],
+          ),
       ],
     );
   }
@@ -77,8 +82,6 @@ class FixedMeetingMinutes extends StatelessWidget {
       _MinutesList(label: '주요 의견', items: item.discussions),
     if (item.speakerPoints.isNotEmpty)
       _MinutesList(label: '발언자별 정리', items: item.speakerPoints),
-    if (item.completedItems.isNotEmpty)
-      _MinutesList(label: '한 일', items: item.completedItems),
     if (item.actionItems.isNotEmpty)
       buildActions?.call(item) ??
           _MinutesList(
@@ -164,7 +167,8 @@ class _MinutesList extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (label.isNotEmpty)
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
           for (final (index, item) in items.indexed)
             if (item.trim().isNotEmpty)
               Padding(

@@ -4,6 +4,11 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/app_modal.dart';
 import '../../glossary/glossary_card.dart';
+import 'dart:typed_data';
+
+import '../../../core/utils/web_file_picker.dart';
+import '../../meeting/export/hwp_filler.dart';
+import '../model/hwp_form.dart';
 import '../model/template_model.dart';
 import '../model/markdown_template.dart';
 import 'minutes_layout_preview.dart';
@@ -256,10 +261,7 @@ class _BerserkerTemplateCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final f in _fields)
-                  Chip(
-                    label: Text(f),
-                    visualDensity: VisualDensity.compact,
-                  ),
+                  Chip(label: Text(f), visualDensity: VisualDensity.compact),
               ],
             ),
             const SizedBox(height: 16),
@@ -331,7 +333,9 @@ class _TemplateCard extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
-                template.agendaItems.isEmpty
+                template.hasHwpForm
+                    ? '한글(HWP) 양식 · 칸 ${template.hwpFields.values.where((k) => k != HwpFieldKind.none).length}개'
+                    : template.agendaItems.isEmpty
                     ? '회의 안건 · 안건 1~3 · 결론 · 기타'
                     : template.markdown != null
                     ? '마크다운 양식 · 칸 ${template.agendaItems.length}개'
@@ -376,6 +380,20 @@ class _TemplateCard extends ConsumerWidget {
                         ),
                       ],
                     ),
+                  ),
+                ),
+            if (template.hasHwpForm)
+              for (final e
+                  in template.hwpFields.entries
+                      .where((e) => e.value != HwpFieldKind.none)
+                      .take(4))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    '${e.key} → ${e.value.label}',
+                    style: const TextStyle(fontSize: 13),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
             if (template.agendaItems.length > 4)
@@ -494,6 +512,8 @@ String fixedTemplateName(List<String> participants) {
   return rest == 0 ? '회의록 · $first' : '회의록 · $first 외 $rest명';
 }
 
+enum _FormMode { basic, markdown, hwp }
+
 class TemplateFormDialog extends ConsumerStatefulWidget {
   const TemplateFormDialog({super.key});
 
@@ -508,8 +528,61 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     text: markdownTemplateExample,
   );
   bool _isSaving = false;
-  bool _markdownMode = false;
+  _FormMode _mode = _FormMode.basic;
+  bool get _markdownMode => _mode == _FormMode.markdown;
   String? _formError;
+
+  // HWP 양식
+  Uint8List? _hwpBytes;
+  String? _hwpFileName;
+  bool _hwpScanning = false;
+  Map<String, HwpFieldKind> _hwpFields = {};
+
+  Future<void> _pickHwp() async {
+    final file = await pickFile(const ['hwp']);
+    if (file == null || !mounted) return;
+    if (file.bytes.length > maxHwpFormBytes) {
+      setState(
+        () => _formError =
+            'HWP 파일이 너무 커요. ${maxHwpFormBytes ~/ 1024}KB 이하 양식을 올려 주세요.',
+      );
+      return;
+    }
+    setState(() {
+      _hwpScanning = true;
+      _formError = null;
+    });
+    try {
+      final labels = await scanHwpForm(file.bytes);
+      if (!mounted) return;
+      if (labels.isEmpty) {
+        setState(
+          () =>
+              _formError = '양식에서 채울 칸을 찾지 못했어요. 왼쪽에 칸 이름, 오른쪽에 빈칸이 있는 표가 필요해요.',
+        );
+        return;
+      }
+      setState(() {
+        _hwpBytes = file.bytes;
+        _hwpFileName = file.name;
+        _hwpFields = {
+          for (final l in labels.take(maxHwpFields)) l: guessHwpFieldKind(l),
+        };
+        if (_nameController.text.trim().isEmpty) {
+          _nameController.text = file.name.replaceAll(
+            RegExp(r'\.hwp$', caseSensitive: false),
+            '',
+          );
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _formError = 'HWP 양식을 읽지 못했어요. ${friendlyError(e)}');
+      }
+    } finally {
+      if (mounted) setState(() => _hwpScanning = false);
+    }
+  }
 
   @override
   void initState() {
@@ -538,7 +611,15 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     final sections = markdownSections(markdown);
     final name = _nameController.text.trim();
     final String? error;
-    if (_markdownMode) {
+    if (_mode == _FormMode.hwp) {
+      error = _hwpBytes == null
+          ? 'HWP 양식 파일을 올려 주세요.'
+          : name.isEmpty
+          ? '양식 이름을 입력해 주세요.'
+          : _hwpFields.values.every((k) => k == HwpFieldKind.none)
+          ? '채울 칸을 한 개 이상 골라 주세요.'
+          : null;
+    } else if (_markdownMode) {
       error = name.isEmpty
           ? '양식 이름을 입력해 주세요.'
           : sections.isEmpty
@@ -560,7 +641,15 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     });
     try {
       final repo = ref.read(templateRepositoryProvider);
-      if (_markdownMode) {
+      if (_mode == _FormMode.hwp) {
+        await repo.create(
+          name: name.length > 100 ? name.substring(0, 100) : name,
+          agendaItems: const [],
+          participants: participants,
+          hwpForm: _hwpBytes,
+          hwpFields: _hwpFields,
+        );
+      } else if (_markdownMode) {
         await repo.create(
           name: name.length > 100 ? name.substring(0, 100) : name,
           agendaItems: sections,
@@ -589,37 +678,147 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     }
   }
 
+  List<Widget> _hwpForm() => [
+    const AppModalLabel('한글 양식 파일'),
+    const SizedBox(height: 8),
+    Row(
+      children: [
+        OutlinedButton.icon(
+          key: const ValueKey('hwp-pick'),
+          onPressed: _isSaving || _hwpScanning ? null : _pickHwp,
+          icon: _hwpScanning
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.upload_file_outlined, size: 18),
+          label: Text(_hwpBytes == null ? 'HWP 파일 선택' : '다른 파일 선택'),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            _hwpScanning
+                ? '양식을 읽는 중… (처음엔 몇 초 걸려요)'
+                : _hwpFileName ??
+                      '표가 있는 .hwp 양식 (${maxHwpFormBytes ~/ 1024}KB 이하)',
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 18),
+    const AppModalLabel('양식 이름'),
+    const SizedBox(height: 8),
+    TextField(
+      key: const ValueKey('hwp-template-name'),
+      controller: _nameController,
+      style: const TextStyle(fontSize: 14),
+      decoration: appModalField(hintText: '예: 동아리 회의록'),
+    ),
+    const SizedBox(height: 18),
+    const AppModalLabel('참석자 (선택)'),
+    const SizedBox(height: 8),
+    TextField(
+      controller: _participantController,
+      style: const TextStyle(fontSize: 14),
+      decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
+    ),
+    if (_hwpFields.isNotEmpty) ...[
+      const SizedBox(height: 18),
+      const AppModalLabel('칸마다 채울 내용'),
+      const SizedBox(height: 4),
+      Text(
+        '양식 왼쪽 칸 이름을 읽어 미리 골라 뒀어요. 바꾸려면 오른쪽을 눌러 주세요.',
+        style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
+      ),
+      const SizedBox(height: 8),
+      for (final label in _hwpFields.keys)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 200,
+                child: DropdownButtonFormField<HwpFieldKind>(
+                  key: ValueKey('hwp-field-$label'),
+                  initialValue: _hwpFields[label],
+                  isDense: true,
+                  decoration: appModalField(),
+                  items: [
+                    for (final k in HwpFieldKind.values)
+                      DropdownMenuItem(
+                        value: k,
+                        child: Text(
+                          k.label,
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                      ),
+                  ],
+                  onChanged: _isSaving
+                      ? null
+                      : (k) => setState(
+                          () => _hwpFields = {
+                            ..._hwpFields,
+                            label: k ?? HwpFieldKind.none,
+                          },
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) {
     final sections = markdownSections(_markdownController.text);
     return AppModal(
       title: '템플릿 추가',
-      subtitle: _markdownMode
-          ? '## 제목마다 회의록의 칸이 하나씩 생겨요.'
-          : '양식은 고정이며 참석자만 입력합니다.',
+      subtitle: switch (_mode) {
+        _FormMode.markdown => '## 제목마다 회의록의 칸이 하나씩 생겨요.',
+        _FormMode.hwp => '한글 양식을 올리면 회의록을 그 양식 그대로 HWP로 내려받을 수 있어요.',
+        _FormMode.basic => '양식은 고정이며 참석자만 입력합니다.',
+      },
       icon: Icons.dashboard_customize_outlined,
-      width: _markdownMode ? 640 : 520,
+      width: _mode == _FormMode.basic ? 520 : 640,
       maxHeight: 760,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SegmentedButton<bool>(
+          SegmentedButton<_FormMode>(
             segments: const [
-              ButtonSegment(value: false, label: Text('기본 양식')),
-              ButtonSegment(value: true, label: Text('마크다운으로 직접 만들기')),
+              ButtonSegment(value: _FormMode.basic, label: Text('기본 양식')),
+              ButtonSegment(value: _FormMode.markdown, label: Text('마크다운')),
+              ButtonSegment(value: _FormMode.hwp, label: Text('한글(HWP) 양식')),
             ],
-            selected: {_markdownMode},
+            selected: {_mode},
             showSelectedIcon: false,
-            onSelectionChanged: _isSaving
+            onSelectionChanged: _isSaving || _hwpScanning
                 ? null
                 : (v) => setState(() {
-                    _markdownMode = v.first;
+                    _mode = v.first;
                     _formError = null;
                   }),
           ),
           const SizedBox(height: 18),
-          if (_markdownMode) ...[
+          if (_mode == _FormMode.hwp)
+            ..._hwpForm()
+          else if (_markdownMode) ...[
             const AppModalLabel('양식 이름'),
             const SizedBox(height: 8),
             TextField(

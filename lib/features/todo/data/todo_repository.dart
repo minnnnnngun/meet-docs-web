@@ -53,6 +53,7 @@ class TodoRepository {
               index: i,
               text: item.actionItems[i],
               checked: item.isActionChecked(i),
+              checkedAt: item.actionCheckedTime(i),
             ),
         ];
       }(),

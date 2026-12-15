@@ -41,11 +41,16 @@ class WebAudioPreparer implements AudioPreparer {
 
     // 긴 무음을 잘라 보내는 음성 길이(토큰)와 조각 수를 줄인다.
     final mono = trimSilence(_mixToMono(buffer), targetSampleRate);
+    // 길이에 맞춰 조각 수를 정하고(동시 처리 자리를 꽉 채우게), 말 사이 조용한 곳에서 자른다.
+    final count = adaptiveChunkCount(
+      (mono.length / targetSampleRate).ceil(),
+      concurrency: transcribeConcurrency,
+    );
     final chunks = [
-      for (final (start, end) in chunkRanges(
-        mono.length,
+      for (final (start, end) in quietChunkRanges(
+        mono,
         targetSampleRate,
-        chunkSeconds: chunkSeconds,
+        count,
       ))
         AudioChunk(
           encodeWav16(

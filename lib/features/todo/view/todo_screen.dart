@@ -11,6 +11,23 @@ import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../model/todo_entry.dart';
 
+/// 체크하고 이만큼 지난 할 일은 '지난 한 일'로 접어 둔다(지우지는 않는다).
+const recentDoneFor = Duration(days: 7);
+
+/// 끝낸 일을 최근 것과 지난 것으로 나눈다. 체크한 시각을 모르면(기록 전에 체크) 지난 것으로 본다.
+({List<TodoEntry> recent, List<TodoEntry> old}) splitDone(
+  Iterable<TodoEntry> done,
+  DateTime now,
+) {
+  final recent = <TodoEntry>[];
+  final old = <TodoEntry>[];
+  for (final t in done) {
+    final at = t.checkedAt;
+    (at != null && now.difference(at) <= recentDoneFor ? recent : old).add(t);
+  }
+  return (recent: recent, old: old);
+}
+
 class TodoScreen extends ConsumerWidget {
   const TodoScreen({super.key});
 
@@ -73,6 +90,7 @@ class _Body extends StatelessWidget {
     final loading = todos == null;
     final pending = [...?todos?.where((t) => !t.checked)];
     final done = [...?todos?.where((t) => t.checked)];
+    final split = splitDone(done, DateTime.now());
     final meetings = {...?todos?.map((t) => t.meetingId)}.length;
     final stats = [
       ('남은 할 일', pending.length, WorkspaceColors.ink),
@@ -128,10 +146,62 @@ class _Body extends StatelessWidget {
           )
         else ...[
           _Section(title: '남은 할 일', entries: pending, removable: true),
-          if (done.isNotEmpty) ...[
+          if (split.recent.isNotEmpty) ...[
             const SizedBox(height: 40),
-            _Section(title: '한 일', entries: done, removable: false),
+            _Section(title: '최근 한 일', entries: split.recent, removable: false),
           ],
+          if (split.old.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            _OldDone(entries: split.old),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// 체크한 지 7일이 지난 일. 기본으로 접혀 있다.
+class _OldDone extends StatefulWidget {
+  const _OldDone({required this.entries});
+
+  final List<TodoEntry> entries;
+
+  @override
+  State<_OldDone> createState() => _OldDoneState();
+}
+
+class _OldDoneState extends State<_OldDone> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const ValueKey('old-done-toggle'),
+            onPressed: () => setState(() => _open = !_open),
+            icon: AnimatedRotation(
+              turns: _open ? 0.25 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: const Icon(Icons.chevron_right_rounded, size: 20),
+            ),
+            label: Text('지난 한 일 ${widget.entries.length}개'),
+            style: TextButton.styleFrom(foregroundColor: WorkspaceColors.muted),
+          ),
+        ),
+        if (_open) ...[
+          Divider(height: 1, color: WorkspaceColors.line),
+          for (final e in widget.entries)
+            _TodoRow(
+              key: ValueKey(
+                'old/${e.meetingId}/${e.agendaItemId}/${e.index}/${e.text}',
+              ),
+              entry: e,
+              removable: false,
+            ),
         ],
       ],
     );
@@ -190,7 +260,7 @@ class _Section extends StatelessWidget {
 }
 
 class _TodoRow extends ConsumerWidget {
-  const _TodoRow({required this.entry, required this.removable});
+  const _TodoRow({super.key, required this.entry, required this.removable});
 
   final TodoEntry entry;
   final bool removable;
