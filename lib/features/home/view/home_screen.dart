@@ -5,14 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../recording/recording_dialog.dart';
 import '../../../core/theme/workspace_theme.dart';
-import '../../../shared/widgets/todo_check.dart';
 import '../../../core/utils/file_drop.dart';
 import '../../../core/utils/web_file_picker.dart';
-import '../../../shared/widgets/meeting_chip.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/upload_title_dialog.dart';
-import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../../meeting/model/meeting_model.dart';
 import '../../processing/audio/audio_preparer.dart';
@@ -66,60 +63,6 @@ class HomeScreen extends ConsumerWidget {
         _UploadWorkspace(
           key: ValueKey(templateId),
           initialTemplateId: templateId,
-        ),
-        const SizedBox(height: 44),
-        _SectionHeader(
-          title: '다가오는 할 일',
-          trailing: TextButton(
-            onPressed: () => context.go('/todos'),
-            child: const Text(
-              '전체 보기',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        todosAsync.when(
-          data: (list) {
-            final upcoming = upcomingTodos(list);
-            final more = list.where((t) => !t.checked).length - upcoming.length;
-            if (upcoming.isEmpty) {
-              return _ListNotice(
-                list.isEmpty ? '아직 정리된 할 일이 없어요.' : '남은 할 일이 없어요. 모두 끝냈어요!',
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Divider(height: 1, color: WorkspaceColors.line),
-                for (final (i, t) in upcoming.indexed)
-                  FadeSlideIn(
-                    key: ValueKey(
-                      '${t.meetingId}/${t.agendaItemId}/${t.index}',
-                    ),
-                    index: i,
-                    child: _TodoRow(entry: t),
-                  ),
-                if (more > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: TextButton.icon(
-                      onPressed: () => context.go('/todos'),
-                      icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                      label: Text('남은 할 일 $more개 더 보기'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: WorkspaceColors.muted,
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-          loading: () => const SkeletonRows(count: 3),
-          error: (e, _) => _ListNotice(
-            friendlyError(e),
-            onRetry: () => ref.invalidate(todosProvider),
-          ),
         ),
         const SizedBox(height: 44),
         _SectionHeader(
@@ -271,68 +214,6 @@ class _SectionHeader extends StatelessWidget {
         ),
         ?trailing,
       ],
-    );
-  }
-}
-
-class _TodoRow extends ConsumerWidget {
-  const _TodoRow({required this.entry});
-
-  final TodoEntry entry;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return CheckAndLeave(
-      checked: entry.checked,
-      onCommit: (v) => setActionChecked(
-        context,
-        ref,
-        entry.meetingId,
-        entry.agendaItemId,
-        entry.index,
-        entry.text,
-        v,
-      ),
-      builder: (context, checked, onChanged) => Container(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: WorkspaceColors.line)),
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            CheckPop(
-              checked: checked,
-              child: Checkbox(
-                value: checked,
-                semanticLabel: entry.text,
-                activeColor: WorkspaceColors.primary,
-                onChanged: onChanged,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Tooltip(
-                message: entry.agenda.isEmpty
-                    ? entry.text
-                    : '${entry.text}\n${entry.agenda}',
-                waitDuration: const Duration(milliseconds: 500),
-                child: StrikeText(
-                  entry.text,
-                  struck: checked,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: WorkspaceColors.ink,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            MeetingChip(entry.meetingTitle),
-          ],
-        ),
-      ),
     );
   }
 }
