@@ -9,6 +9,7 @@ import 'package:meet_docs_web/features/meeting/provider/meeting_provider.dart';
 import 'package:meet_docs_web/features/meeting/view/result_screen.dart';
 import 'package:meet_docs_web/core/utils/clock_provider.dart';
 import 'package:meet_docs_web/features/processing/processing_provider.dart';
+import 'package:meet_docs_web/shared/widgets/rising_arrows.dart';
 
 Meeting _meeting(
   MeetingStatus status, {
@@ -70,6 +71,37 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('받아쓰기 중: 가운데에 올라가는 화살표와 진행 막대', (tester) async {
+    await _pump(
+      tester,
+      _meeting(MeetingStatus.transcribing, progress: (done: 2, total: 5)),
+    );
+    final arrows = tester.widget<RisingArrows>(find.byType(RisingArrows));
+    expect(arrows.active, isTrue);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, closeTo(0.4 * 0.8, 0.001));
+  });
+
+  testWidgets('변환 화면은 화면 세로 가운데쯤에 놓인다', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.transcribing));
+    final screenMid = tester.view.physicalSize.height / 2;
+    final title = tester.getCenter(find.text('회의록을 만들고 있어요'));
+    expect((title.dy - screenMid).abs(), lessThan(90));
+  });
+
+  testWidgets('AI 정리 중: 반짝이는 AI 표시로 바뀌고 막대는 끝 쪽', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.analyzing));
+    expect(find.byType(RisingArrows), findsNothing);
+    expect(find.byKey(const ValueKey('ai-sparkle')), findsOneWidget);
+    expect(find.text('AI가 회의록을 정리하고 있어요'), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, isNull);
+  });
+
   testWidgets('받아쓰기 중이면 진행 조각 수를 보여 준다', (tester) async {
     await _pump(
       tester,
@@ -88,6 +120,21 @@ void main() {
     expect(find.text('회의록 보기'), findsOneWidget);
     expect(find.text('Markdown'), findsOneWidget);
     expect(find.text('PDF'), findsOneWidget);
+  });
+
+  testWidgets('실패 화면: 가운데에 X가 그려지는 표시', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.failed, error: '오류'));
+    final mark = find.byKey(const ValueKey('error-x'));
+    expect(mark, findsOneWidget);
+    final screenMid = tester.view.physicalSize.height / 2;
+    final title = tester.getCenter(find.text('처리 중 오류가 발생했어요'));
+    expect((title.dy - screenMid).abs(), lessThan(90));
+    // X는 0에서 시작해 끝까지 그려진다.
+    final start = tester.widget<CustomPaint>(mark).painter as dynamic;
+    expect(start.progress, lessThan(0.5));
+    await tester.pump(const Duration(seconds: 2));
+    final end = tester.widget<CustomPaint>(mark).painter as dynamic;
+    expect(end.progress, 1.0);
   });
 
   testWidgets('실패하면 오류 문구', (tester) async {

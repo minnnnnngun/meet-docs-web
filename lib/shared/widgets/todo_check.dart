@@ -15,7 +15,8 @@ class StrikeText extends StatelessWidget {
   final TextStyle? style;
 
   Widget _at(BuildContext context, double t) {
-    final base = style ?? const TextStyle();
+    // Text 위젯처럼 화면 기본 글꼴 설정과 합쳐야 줄 위치·길이가 글자와 맞는다.
+    final base = DefaultTextStyle.of(context).style.merge(style);
     final muted = WorkspaceColors.muted;
     final textStyle = base.copyWith(
       color: Color.lerp(base.color ?? WorkspaceColors.ink, muted, t),

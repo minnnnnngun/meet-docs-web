@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../recording/recording_dialog.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../shared/widgets/todo_check.dart';
+import '../../../core/utils/file_drop.dart';
 import '../../../core/utils/web_file_picker.dart';
 import '../../../shared/widgets/meeting_chip.dart';
 import '../../../shared/widgets/sidebar.dart';
@@ -20,6 +23,7 @@ import '../../todo/model/todo_entry.dart';
 import '../dashboard.dart';
 import 'guest_banner.dart';
 import '../../../shared/widgets/motion.dart';
+import '../../../shared/widgets/rising_arrows.dart';
 import '../../../core/network/error_message.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -529,6 +533,37 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
   bool _busy = false;
   String _status = '';
 
+  // 파일을 창 위로 끌고 오는 중인지, 놓으면 쓸 현재 양식 정보.
+  bool _hover = false;
+  FileDropTarget? _dropTarget;
+  final _dropSubs = <StreamSubscription<Object?>>[];
+  void Function(PickedFile file)? _onDrop;
+
+  void _bindDrop(FileDropTarget target) {
+    if (identical(target, _dropTarget)) return;
+    _unbindDrop();
+    _dropTarget = target;
+    _dropSubs.addAll([
+      target.hovering.listen((h) {
+        if (mounted && h != _hover) setState(() => _hover = h);
+      }),
+      target.drops.listen((file) => _onDrop?.call(file)),
+    ]);
+  }
+
+  void _unbindDrop() {
+    for (final s in _dropSubs) {
+      s.cancel();
+    }
+    _dropSubs.clear();
+  }
+
+  @override
+  void dispose() {
+    _unbindDrop();
+    super.dispose();
+  }
+
   /// 파일 선택.
   Future<PickedFile?> _pickAudio() => pickFile(allowedAudioExtensions);
 
@@ -547,15 +582,20 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
     List<String> sections,
     List<String> participants, {
     bool record = false,
+    PickedFile? dropped,
   }) async {
     if (_busy) return;
     final selectedTemplateId = _templateId.isEmpty ? null : _templateId;
     setState(() {
       _busy = true;
-      _status = record ? '녹음 중' : '음성 파일 선택 중';
+      _status = dropped != null
+          ? '파일 확인 중'
+          : record
+          ? '녹음 중'
+          : '음성 파일 선택 중';
     });
     try {
-      final picked = await (record ? _recordAudio() : _pickAudio());
+      final picked = dropped ?? await (record ? _recordAudio() : _pickAudio());
       if (picked == null || !mounted) return;
 
       final invalid = validateAudioFile(picked.name, picked.bytes.length);
@@ -630,6 +670,18 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
     ];
     final disabled = _busy || selectedName == null;
 
+    _bindDrop(ref.watch(fileDropProvider));
+    _onDrop = (file) {
+      if (disabled || !mounted) return;
+      _pickAndUpload(
+        selectedName,
+        selectedSections,
+        selectedParticipants,
+        dropped: file,
+      );
+    };
+    final hover = _hover && !disabled;
+
     final picker = Container(
       height: 46,
       padding: const EdgeInsets.only(left: 16, right: 8),
@@ -667,102 +719,111 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
       ),
     );
 
-    return CustomPaint(
-      painter: _DashedBorderPainter(color: WorkspaceColors.line, radius: 18),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(28, 26, 28, 26),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return AnimatedScale(
+      scale: hover ? 1.015 : 1,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        decoration: BoxDecoration(
+          color: hover
+              ? WorkspaceColors.primarySoft.withValues(alpha: 0.6)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: CustomPaint(
+          painter: _DashedBorderPainter(
+            color: hover ? WorkspaceColors.primary : WorkspaceColors.line,
+            radius: 18,
+            width: hover ? 2 : 1.2,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 26, 28, 26),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: WorkspaceColors.primarySoft,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.file_upload_outlined,
-                    color: WorkspaceColors.primary,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '음성 파일로 회의록 만들기',
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: WorkspaceColors.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Semantics(
-                        liveRegion: _busy,
-                        child: Text(
-                          _busy
-                              ? _status
-                              : 'MP3, WAV, M4A, WEBM · 최대 ${maxUploadMb}MB · 2시간 이하',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: WorkspaceColors.muted,
+                Row(
+                  children: [
+                    RisingArrows(size: 48, active: hover || _busy),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            hover ? '여기에 놓으면 바로 시작해요' : '음성 파일로 회의록 만들기',
+                            style: TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: WorkspaceColors.ink,
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 4),
+                          Semantics(
+                            liveRegion: _busy,
+                            child: Text(
+                              _busy
+                                  ? _status
+                                  : '파일을 여기로 끌어다 놓아도 돼요 · MP3, WAV, M4A, WEBM · 최대 ${maxUploadMb}MB · 2시간 이하',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: WorkspaceColors.muted,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('양식', style: TextStyle(color: WorkspaceColors.muted)),
+                    picker,
+                    FilledButton(
+                      onPressed: disabled
+                          ? null
+                          : () => _pickAndUpload(
+                              selectedName,
+                              selectedSections,
+                              selectedParticipants,
+                            ),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                      ),
+                      child: const Text('파일 선택'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: disabled
+                          ? null
+                          : () => _pickAndUpload(
+                              selectedName,
+                              selectedSections,
+                              selectedParticipants,
+                              record: true,
+                            ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                      ),
+                      icon: const Icon(Icons.mic_none_rounded, size: 18),
+                      label: const Text('지금 녹음하기'),
+                    ),
+                  ],
+                ),
+                if (templates.hasError ||
+                    selectedName == null && !templates.isLoading)
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(templatesProvider),
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('맞춤 양식 다시 불러오기'),
+                  ),
               ],
             ),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('양식', style: TextStyle(color: WorkspaceColors.muted)),
-                picker,
-                FilledButton(
-                  onPressed: disabled
-                      ? null
-                      : () => _pickAndUpload(
-                          selectedName,
-                          selectedSections,
-                          selectedParticipants,
-                        ),
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-                  child: const Text('파일 선택'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: disabled
-                      ? null
-                      : () => _pickAndUpload(
-                          selectedName,
-                          selectedSections,
-                          selectedParticipants,
-                          record: true,
-                        ),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                  ),
-                  icon: const Icon(Icons.mic_none_rounded, size: 18),
-                  label: const Text('지금 녹음하기'),
-                ),
-              ],
-            ),
-            if (templates.hasError ||
-                selectedName == null && !templates.isLoading)
-              TextButton.icon(
-                onPressed: () => ref.invalidate(templatesProvider),
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: const Text('맞춤 양식 다시 불러오기'),
-              ),
-          ],
+          ),
         ),
       ),
     );
@@ -770,17 +831,22 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
 }
 
 class _DashedBorderPainter extends CustomPainter {
-  _DashedBorderPainter({required this.color, required this.radius});
+  _DashedBorderPainter({
+    required this.color,
+    required this.radius,
+    this.width = 1.2,
+  });
 
   final Color color;
   final double radius;
+  final double width;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
+      ..strokeWidth = width;
     final path = Path()
       ..addRRect(
         RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
@@ -793,7 +859,8 @@ class _DashedBorderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DashedBorderPainter old) => old.color != color;
+  bool shouldRepaint(_DashedBorderPainter old) =>
+      old.color != color || old.width != width;
 }
 
 class _ListNotice extends StatelessWidget {

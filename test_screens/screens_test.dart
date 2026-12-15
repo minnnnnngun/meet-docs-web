@@ -282,6 +282,14 @@ void main() {
     (t) => shoot(t, 'dark-login', '/login', signedIn: false, dark: true),
   );
   testWidgets('result', (t) => shoot(t, 'result', '/result/m2'));
+  testWidgets(
+    'dark-failed',
+    (t) => shoot(t, 'dark-failed', '/result/m3', dark: true),
+  );
+  testWidgets(
+    'dark-result',
+    (t) => shoot(t, 'dark-result', '/result/m2', dark: true),
+  );
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
   testWidgets(

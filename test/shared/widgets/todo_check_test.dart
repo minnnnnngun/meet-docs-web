@@ -33,6 +33,31 @@ void main() {
     expect(_progress(tester), 1);
   });
 
+  testWidgets('StrikeText: 줄을 그을 때도 화면 글꼴 설정(DefaultTextStyle)을 그대로 쓴다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DefaultTextStyle(
+            style: const TextStyle(fontSize: 30, letterSpacing: 4),
+            child: const StrikeText('롤백 절차 문서 작성', struck: true),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final painter = tester
+            .widget<CustomPaint>(
+              find.descendant(
+                of: find.byType(StrikeText),
+                matching: find.byType(CustomPaint),
+              ),
+            )
+            .foregroundPainter!
+        as StrikePainter;
+    expect(painter.style.fontSize, 30);
+    expect(painter.style.letterSpacing, 4);
+  });
+
   testWidgets('StrikeText: 동작 줄이기면 바로 그어진다', (tester) async {
     await tester.pumpWidget(
       _app(const StrikeText('보고서', struck: true), reduce: true),
