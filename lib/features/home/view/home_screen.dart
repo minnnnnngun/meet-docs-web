@@ -682,39 +682,101 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
     };
     final hover = _hover && !disabled;
 
-    final picker = Container(
-      height: 46,
-      padding: const EdgeInsets.only(left: 16, right: 8),
-      decoration: BoxDecoration(
-        color: WorkspaceColors.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: WorkspaceColors.line),
+    final pickerLabel =
+        selectedName ?? (templates.isLoading ? '양식 불러오는 중' : '선택한 양식이 없습니다');
+    // 기본 DropdownButton은 메뉴가 버튼 위에 겹쳐 열려서, 버튼 아래로 여는 메뉴를 쓴다.
+    final picker = MenuAnchor(
+      alignmentOffset: const Offset(0, 6),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(WorkspaceColors.surface),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        elevation: const WidgetStatePropertyAll(6),
+        shadowColor: WidgetStatePropertyAll(
+          Colors.black.withValues(alpha: 0.18),
+        ),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: WorkspaceColors.line),
+          ),
+        ),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _templateId,
-          borderRadius: BorderRadius.circular(12),
-          onChanged: _busy
-              ? null
-              : (id) {
-                  if (id != null) setState(() => _templateId = id);
-                },
-          items: [
-            for (final entry in options.entries)
-              DropdownMenuItem(
-                value: entry.key,
-                child: Text(entry.value, overflow: TextOverflow.ellipsis),
+      menuChildren: [
+        for (final entry in options.entries)
+          MenuItemButton(
+            key: ValueKey('template-menu-${entry.key}'),
+            onPressed: () => setState(() => _templateId = entry.key),
+            style: ButtonStyle(
+              minimumSize: const WidgetStatePropertyAll(Size(240, 44)),
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 12),
               ),
-            if (selectedName == null)
-              DropdownMenuItem(
-                value: _templateId,
-                enabled: false,
-                child: Text(
-                  templates.isLoading ? '양식 불러오는 중' : '선택한 양식이 없습니다',
-                  overflow: TextOverflow.ellipsis,
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            trailingIcon: entry.key == _templateId
+                ? Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: WorkspaceColors.primary,
+                  )
+                : const SizedBox(width: 18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Text(
+                entry.value,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: entry.key == _templateId
+                      ? FontWeight.w700
+                      : FontWeight.w500,
                 ),
               ),
-          ],
+            ),
+          ),
+      ],
+      builder: (context, controller, _) => InkWell(
+        key: const ValueKey('template-picker'),
+        borderRadius: BorderRadius.circular(999),
+        onTap: _busy
+            ? null
+            : () => controller.isOpen ? controller.close() : controller.open(),
+        child: Container(
+          height: 46,
+          padding: const EdgeInsets.only(left: 16, right: 10),
+          decoration: BoxDecoration(
+            color: WorkspaceColors.surface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: WorkspaceColors.line),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: Text(
+                  pickerLabel,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: _busy ? WorkspaceColors.muted : WorkspaceColors.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              AnimatedRotation(
+                turns: controller.isOpen ? 0.5 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: WorkspaceColors.muted,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

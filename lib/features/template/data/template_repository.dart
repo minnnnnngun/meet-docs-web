@@ -27,6 +27,7 @@ class TemplateRepository {
     String? description,
     required List<String> agendaItems,
     required List<String> participants,
+    String? markdown,
   }) async {
     final ref = _templates.doc();
     await ref.set({
@@ -34,6 +35,7 @@ class TemplateRepository {
       'description': description,
       'agendaItems': agendaItems,
       'participants': participants,
+      if (markdown != null) 'markdown': markdown,
       'createdAt': FieldValue.serverTimestamp(),
       'createdBy': _currentEmail(),
     });

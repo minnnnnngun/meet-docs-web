@@ -5,6 +5,7 @@ import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/app_modal.dart';
 import '../../glossary/glossary_card.dart';
 import '../model/template_model.dart';
+import '../model/markdown_template.dart';
 import 'minutes_layout_preview.dart';
 import '../provider/template_provider.dart';
 import '../../../core/network/error_message.dart';
@@ -253,6 +254,8 @@ class _TemplateCard extends ConsumerWidget {
               child: Text(
                 template.agendaItems.isEmpty
                     ? '회의 안건 · 안건 1~3 · 결론 · 기타'
+                    : template.markdown != null
+                    ? '마크다운 양식 · 칸 ${template.agendaItems.length}개'
                     : '섹션 ${template.agendaItems.length}개',
                 style: TextStyle(
                   fontSize: 11,
@@ -421,23 +424,54 @@ class TemplateFormDialog extends ConsumerStatefulWidget {
 
 class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
   final _participantController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _markdownController = TextEditingController(
+    text: markdownTemplateExample,
+  );
   bool _isSaving = false;
+  bool _markdownMode = false;
   String? _formError;
+
+  @override
+  void initState() {
+    super.initState();
+    // 입력하는 동안 칸 미리보기를 새로 그린다.
+    _markdownController.addListener(() => setState(() {}));
+  }
 
   @override
   void dispose() {
     _participantController.dispose();
+    _nameController.dispose();
+    _markdownController.dispose();
     super.dispose();
   }
 
+  List<String> get _participants => _participantController.text
+      .split(',')
+      .map((p) => p.trim().replaceAll(RegExp(r'\s+'), ' '))
+      .where((p) => p.isNotEmpty)
+      .toList();
+
   Future<void> _save() async {
-    final participants = _participantController.text
-        .split(',')
-        .map((p) => p.trim().replaceAll(RegExp(r'\s+'), ' '))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (participants.isEmpty) {
-      setState(() => _formError = '참석자를 한 명 이상 입력해 주세요.');
+    final participants = _participants;
+    final markdown = _markdownController.text.trim();
+    final sections = markdownSections(markdown);
+    final name = _nameController.text.trim();
+    final String? error;
+    if (_markdownMode) {
+      error = name.isEmpty
+          ? '양식 이름을 입력해 주세요.'
+          : sections.isEmpty
+          ? '## 제목을 한 개 이상 써 주세요. 각 제목이 회의록의 칸이 돼요.'
+          : markdown.length > maxTemplateMarkdownLength
+          ? '양식이 너무 길어요. $maxTemplateMarkdownLength자 이내로 줄여 주세요.'
+          : null;
+    } else {
+      error = participants.isEmpty ? '참석자를 한 명 이상 입력해 주세요.' : null;
+    }
+    if (error != null) {
+      setState(() => _formError = error);
       return;
     }
 
@@ -446,13 +480,21 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       _isSaving = true;
     });
     try {
-      await ref
-          .read(templateRepositoryProvider)
-          .create(
-            name: fixedTemplateName(participants),
-            agendaItems: const [],
-            participants: participants,
-          );
+      final repo = ref.read(templateRepositoryProvider);
+      if (_markdownMode) {
+        await repo.create(
+          name: name.length > 100 ? name.substring(0, 100) : name,
+          agendaItems: sections,
+          participants: participants,
+          markdown: markdown,
+        );
+      } else {
+        await repo.create(
+          name: fixedTemplateName(participants),
+          agendaItems: const [],
+          participants: participants,
+        );
+      }
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(
@@ -470,29 +512,121 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final sections = markdownSections(_markdownController.text);
     return AppModal(
       title: '템플릿 추가',
-      subtitle: '양식은 고정이며 참석자만 입력합니다.',
+      subtitle: _markdownMode
+          ? '## 제목마다 회의록의 칸이 하나씩 생겨요.'
+          : '양식은 고정이며 참석자만 입력합니다.',
       icon: Icons.dashboard_customize_outlined,
-      width: 520,
-      maxHeight: 680,
+      width: _markdownMode ? 640 : 520,
+      maxHeight: 760,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const AppModalLabel('참석자'),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _participantController,
-            autofocus: true,
-            style: const TextStyle(fontSize: 14),
-            decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
-            onSubmitted: (_) => _isSaving ? null : _save(),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('기본 양식')),
+              ButtonSegment(value: true, label: Text('마크다운으로 직접 만들기')),
+            ],
+            selected: {_markdownMode},
+            showSelectedIcon: false,
+            onSelectionChanged: _isSaving
+                ? null
+                : (v) => setState(() {
+                    _markdownMode = v.first;
+                    _formError = null;
+                  }),
           ),
           const SizedBox(height: 18),
-          const AppModalLabel('회의록 양식 (고정)'),
-          const SizedBox(height: 8),
-          const MinutesLayoutPreview(),
+          if (_markdownMode) ...[
+            const AppModalLabel('양식 이름'),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('template-name'),
+              controller: _nameController,
+              autofocus: true,
+              style: const TextStyle(fontSize: 14),
+              decoration: appModalField(hintText: '예: 주간 회의'),
+            ),
+            const SizedBox(height: 18),
+            const AppModalLabel('참석자 (선택)'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _participantController,
+              style: const TextStyle(fontSize: 14),
+              decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
+            ),
+            const SizedBox(height: 18),
+            const AppModalLabel('회의록 양식 (마크다운)'),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('template-markdown'),
+              controller: _markdownController,
+              minLines: 6,
+              maxLines: 12,
+              style: const TextStyle(fontSize: 14, height: 1.55),
+              decoration: appModalField(hintText: '## 칸 제목'),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              sections.isEmpty
+                  ? '아직 칸이 없어요. "## 제목" 줄을 써 주세요.'
+                  : '이 양식으로 만들어질 회의록 칸 (${sections.length}개)',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: WorkspaceColors.muted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (i, title) in sections.indexed)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: WorkspaceColors.primarySoft,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${i + 1}. $title',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: WorkspaceColors.primary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '## 제목만 칸이 되고, ### 이하 제목과 목록은 칸으로 만들어지지 않아요. '
+              'AI가 각 칸에 요약, 주요 의견, 결론, 할 일을 채워요.',
+              style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
+            ),
+          ] else ...[
+            const AppModalLabel('참석자'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _participantController,
+              autofocus: true,
+              style: const TextStyle(fontSize: 14),
+              decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
+              onSubmitted: (_) => _isSaving ? null : _save(),
+            ),
+            const SizedBox(height: 18),
+            const AppModalLabel('회의록 양식 (고정)'),
+            const SizedBox(height: 8),
+            const MinutesLayoutPreview(),
+          ],
           if (_formError case final error?) ...[
             const SizedBox(height: 12),
             Semantics(

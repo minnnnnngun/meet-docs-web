@@ -136,6 +136,7 @@ void main() {
     bool verified = true,
     bool guest = false,
     String? tapText,
+    String? thenTap,
     bool dark = false,
     bool loading = false,
   }) async {
@@ -211,6 +212,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
     }
+    if (thenTap != null) {
+      await tester.tap(find.text(thenTap).first);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
     // 그림(에셋)은 실제로 읽어 들여야 찍힌다.
     await tester.runAsync(() async {
       for (final e in find.byType(Image).evaluate()) {
@@ -234,7 +241,10 @@ void main() {
     (t) => shoot(t, 'home-mobile', '/', size: const Size(390, 844)),
   );
   testWidgets('history', (t) => shoot(t, 'history', '/history'));
-  testWidgets('loading-home', (t) => shoot(t, 'loading-home', '/', loading: true));
+  testWidgets(
+    'loading-home',
+    (t) => shoot(t, 'loading-home', '/', loading: true),
+  );
   testWidgets(
     'loading-history',
     (t) => shoot(t, 'loading-history', '/history', loading: true),
@@ -274,13 +284,7 @@ void main() {
   );
   testWidgets(
     'dark-modal',
-    (t) => shoot(
-      t,
-      'dark-modal',
-      '/templates',
-      tapText: '양식 보기',
-      dark: true,
-    ),
+    (t) => shoot(t, 'dark-modal', '/templates', tapText: '양식 보기', dark: true),
   );
   testWidgets(
     'dark-login',
@@ -296,10 +300,27 @@ void main() {
     (t) => shoot(t, 'dark-result', '/result/m2', dark: true),
   );
   testWidgets('result-done', (t) => shoot(t, 'result-done', '/result/m1'));
+  testWidgets(
+    'dark-template-menu',
+    (t) =>
+        shoot(t, 'dark-template-menu', '/', dark: true, tapText: '기본 회의록 양식'),
+  );
+  testWidgets(
+    'dark-template-markdown',
+    (t) => shoot(
+      t,
+      'dark-template-markdown',
+      '/templates',
+      dark: true,
+      tapText: '템플릿 추가',
+      thenTap: '마크다운으로 직접 만들기',
+    ),
+  );
   testWidgets('login', (t) => shoot(t, 'login', '/login', signedIn: false));
   testWidgets(
     'dark-verify',
-    (t) => shoot(t, 'dark-verify', '/verify-email', verified: false, dark: true),
+    (t) =>
+        shoot(t, 'dark-verify', '/verify-email', verified: false, dark: true),
   );
   testWidgets(
     'dark-signup',

@@ -226,6 +226,8 @@ describe('게스트(팀원 아님) 공간', () => {
     await assertFails(t({ ...ok, name: 'x'.repeat(101) }));
     await assertFails(t({ ...ok, agendaItems: Array(31).fill('a') }));
     await assertFails(t({ ...ok, junk: 'x'.repeat(1000) }));
+    await assertSucceeds(t({ ...ok, markdown: '## a\n## b' }));
+    await assertFails(t({ ...ok, markdown: 'x'.repeat(5001) }));
   });
 
   it('게스트 용어집은 glossary 한 문서, 200개까지', async () => {

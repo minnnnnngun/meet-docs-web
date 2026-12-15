@@ -32,7 +32,10 @@ class _FakeDrop implements FileDropTarget {
 void main() {
   late _FakeDrop fake;
 
-  Future<void> pumpHome(WidgetTester tester) async {
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    List<Template> templates = const <Template>[],
+  }) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -47,9 +50,7 @@ void main() {
           todosProvider.overrideWith(
             (ref) => Stream.value(const <TodoEntry>[]),
           ),
-          templatesProvider.overrideWith(
-            (ref) => Stream.value(const <Template>[]),
-          ),
+          templatesProvider.overrideWith((ref) => Stream.value(templates)),
           guestRemainingProvider.overrideWith((ref) => Stream.value(null)),
         ],
         child: MaterialApp.router(
@@ -96,5 +97,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('제목 정하기'), findsOneWidget);
     expect(find.widgetWithText(TextField, '주간 회의'), findsOneWidget);
+  });
+
+  testWidgets('양식 메뉴는 버튼 아래로 열리고 버튼을 가리지 않는다', (tester) async {
+    await pumpHome(
+      tester,
+      templates: [Template(id: 't1', name: '회의록 · 김정욱 외 10명')],
+    );
+    final button = find.byKey(const ValueKey('template-picker'));
+    final buttonBox = tester.getRect(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    final custom = find.text('회의록 · 김정욱 외 10명').last;
+    final menuTop = tester
+        .getRect(find.byKey(const ValueKey('template-menu-')))
+        .top;
+    expect(menuTop, greaterThanOrEqualTo(buttonBox.bottom));
+    // 고른 양식에는 체크가 붙는다.
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
+    await tester.tap(custom);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: button, matching: find.text('회의록 · 김정욱 외 10명')),
+      findsOneWidget,
+    );
   });
 }

@@ -49,11 +49,13 @@ service cloud.firestore {
 
     function guestTemplateOk(d) {
       return d.keys().hasOnly(['name', 'description', 'agendaItems',
-                               'participants', 'createdAt', 'createdBy'])
+                               'participants', 'markdown', 'createdAt',
+                               'createdBy'])
         && maxLen(d, 'name', 100)
         && maxLen(d, 'description', 500)
         && maxLen(d, 'agendaItems', 30)
-        && maxLen(d, 'participants', 50);
+        && maxLen(d, 'participants', 50)
+        && maxLen(d, 'markdown', 5000);
     }
 
     // ── 팀 공간: 팀원 전원이 함께 쓴다 ──
