@@ -13,5 +13,58 @@ class AuthRepository {
     await _auth.signInWithPopup(provider);
   }
 
+  Future<void> signInWithEmail(String email, String password) =>
+      _auth.signInWithEmailAndPassword(email: email, password: password);
+
+  /// 가입하고 바로 인증 메일을 보낸다. 인증 전에는 팀원으로 인정되지 않는다
+  /// (firestore.rules의 email_verified 조건).
+  Future<void> signUpWithEmail(String email, String password) async {
+    final cred = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    await cred.user?.sendEmailVerification();
+  }
+
+  Future<void> sendPasswordReset(String email) =>
+      _auth.sendPasswordResetEmail(email: email);
+
+  Future<void> resendVerification() async =>
+      _auth.currentUser?.sendEmailVerification();
+
+  /// 메일의 링크를 누른 뒤 호출: 계정 정보와 로그인 토큰을 새로 받아
+  /// 인증 여부를 반영한다. 인증됐으면 true.
+  Future<bool> refreshVerification() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    final fresh = _auth.currentUser;
+    if (fresh?.emailVerified != true) return false;
+    await fresh!.getIdToken(true);
+    return true;
+  }
+
   Future<void> signOut() => _auth.signOut();
+}
+
+/// 이메일 로그인 오류를 사용자에게 보여 줄 한국어 문구로.
+String authErrorMessage(Object error) {
+  if (error is FirebaseAuthException) {
+    return switch (error.code) {
+      'invalid-credential' ||
+      'wrong-password' ||
+      'user-not-found' ||
+      'invalid-login-credentials' => '이메일 또는 비밀번호가 맞지 않아요',
+      'email-already-in-use' => '이미 가입된 이메일이에요. 로그인해 주세요',
+      'weak-password' => '비밀번호는 6자 이상이어야 해요',
+      'invalid-email' => '이메일 형식이 맞지 않아요',
+      'missing-email' => '이메일을 입력해 주세요',
+      'too-many-requests' => '시도가 너무 많아요. 잠시 후 다시 시도해 주세요',
+      'user-disabled' => '사용이 중지된 계정이에요',
+      'operation-not-allowed' => '이메일 로그인이 아직 켜져 있지 않아요. 관리자에게 알려 주세요',
+      'network-request-failed' => '인터넷 연결을 확인해 주세요',
+      _ => '로그인하지 못했어요. 다시 시도해 주세요',
+    };
+  }
+  return '로그인하지 못했어요. 다시 시도해 주세요';
 }

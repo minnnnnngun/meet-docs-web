@@ -6,6 +6,7 @@ import '../../../core/router/auth_redirect.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../shared/widgets/meetdocs_logo.dart';
 import '../../../shared/widgets/motion.dart';
+import '../data/auth_repository.dart';
 import '../provider/auth_provider.dart';
 import 'rolling_showcase.dart';
 
@@ -18,6 +19,68 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
+
+  // 이메일 로그인
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _signUp = false;
+  bool _hidePassword = true;
+  String? _message;
+  bool _messageIsError = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _say(String text, {bool error = false}) => setState(() {
+    _message = text;
+    _messageIsError = error;
+  });
+
+  Future<void> _submitEmail() async {
+    if (_busy) return;
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (email.isEmpty || password.isEmpty) {
+      _say('이메일과 비밀번호를 입력해 주세요', error: true);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final repo = ref.read(authRepositoryProvider);
+    try {
+      if (_signUp) {
+        await repo.signUpWithEmail(email, password);
+        _say('$email 로 인증 메일을 보냈어요. 메일의 링크를 누르면 팀원 기능을 쓸 수 있어요(스팸함도 확인해 주세요).');
+      } else {
+        await repo.signInWithEmail(email, password);
+      }
+    } catch (error) {
+      _say(authErrorMessage(error), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    if (_busy) return;
+    final email = _email.text.trim();
+    if (email.isEmpty) {
+      _say('비밀번호를 재설정할 이메일을 먼저 입력해 주세요', error: true);
+      return;
+    }
+    try {
+      await ref.read(authRepositoryProvider).sendPasswordReset(email);
+      _say('$email 로 비밀번호 재설정 메일을 보냈어요(가입된 이메일인 경우).');
+    } catch (error) {
+      _say(authErrorMessage(error), error: true);
+    }
+  }
 
   Future<void> _signIn() async {
     if (_busy) return;
@@ -34,6 +97,106 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Widget _emailForm(double k) {
+    final g = 1 + (k - 1) * 0.5;
+    InputDecoration deco(String label, {Widget? suffix}) => InputDecoration(
+      labelText: label,
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: WorkspaceColors.surface,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: 420 * g),
+      child: AutofillGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              decoration: deco('이메일'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _password,
+              obscureText: _hidePassword,
+              autofillHints: [
+                _signUp ? AutofillHints.newPassword : AutofillHints.password,
+              ],
+              onSubmitted: (_) => _submitEmail(),
+              decoration: deco(
+                '비밀번호',
+                suffix: IconButton(
+                  tooltip: _hidePassword ? '비밀번호 보기' : '비밀번호 숨기기',
+                  onPressed: () =>
+                      setState(() => _hidePassword = !_hidePassword),
+                  icon: Icon(
+                    _hidePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                ),
+              ),
+            ),
+            if (_message != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _message!,
+                style: TextStyle(
+                  color: _messageIsError
+                      ? WorkspaceColors.danger
+                      : WorkspaceColors.primary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _busy ? null : _submitEmail,
+              style: FilledButton.styleFrom(minimumSize: Size(0, 52 * g)),
+              child: Text(
+                _signUp ? '회원가입' : '로그인',
+                style: TextStyle(fontSize: 16 * g, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _signUp ? '이미 계정이 있나요?' : '계정이 없나요?',
+                      style: TextStyle(color: WorkspaceColors.muted),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _signUp = !_signUp;
+                              _message = null;
+                            }),
+                      child: Text(_signUp ? '로그인' : '회원가입'),
+                    ),
+                  ],
+                ),
+                if (!_signUp)
+                  TextButton(
+                    onPressed: _busy ? null : _resetPassword,
+                    child: const Text('비밀번호를 잊었어요'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -85,33 +248,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           const SizedBox(height: 12),
         ],
+        FadeSlideIn(index: 3, child: _emailForm(k)),
+        SizedBox(height: 20 * (1 + (k - 1) * 0.4)),
         FadeSlideIn(
           index: 4,
-          child: OutlinedButton(
-            onPressed: _busy ? null : _signIn,
-            style: OutlinedButton.styleFrom(
-              minimumSize: Size(0, 56 * (1 + (k - 1) * 0.5)),
-              padding: EdgeInsets.symmetric(
-                horizontal: 26 * (1 + (k - 1) * 0.5),
-              ),
-            ),
+          child: SizedBox(
+            width: 420 * (1 + (k - 1) * 0.5),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Transform.scale(
-                  scale: 1 + (k - 1) * 0.5,
-                  child: const _GoogleG(),
-                ),
-                SizedBox(width: 12 * (1 + (k - 1) * 0.8)),
-                Text(
-                  'Google로 계속하기',
-                  style: TextStyle(
-                    fontSize: 17 * (1 + (k - 1) * 0.5),
-                    fontWeight: FontWeight.w600,
-                    color: WorkspaceColors.ink,
+                Expanded(child: Divider(color: WorkspaceColors.line)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    '또는',
+                    style: TextStyle(color: WorkspaceColors.muted),
                   ),
                 ),
+                Expanded(child: Divider(color: WorkspaceColors.line)),
               ],
+            ),
+          ),
+        ),
+        SizedBox(height: 20 * (1 + (k - 1) * 0.4)),
+        FadeSlideIn(
+          index: 4,
+          child: SizedBox(
+            width: 420 * (1 + (k - 1) * 0.5),
+            child: OutlinedButton(
+              onPressed: _busy ? null : _signIn,
+              style: OutlinedButton.styleFrom(
+                minimumSize: Size(0, 56 * (1 + (k - 1) * 0.5)),
+                padding: EdgeInsets.symmetric(
+                  horizontal: 26 * (1 + (k - 1) * 0.5),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Transform.scale(
+                    scale: 1 + (k - 1) * 0.5,
+                    child: const _GoogleG(),
+                  ),
+                  SizedBox(width: 12 * (1 + (k - 1) * 0.8)),
+                  Text(
+                    'Google로 계속하기',
+                    style: TextStyle(
+                      fontSize: 17 * (1 + (k - 1) * 0.5),
+                      fontWeight: FontWeight.w600,
+                      color: WorkspaceColors.ink,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -148,10 +336,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const MeetDocsLogo(),
                     SizedBox(height: wide ? 0 : 40),
                     if (wide)
-                      SizedBox(
-                        height: (bounds.maxHeight - 64 - 40).clamp(
-                          520.0,
-                          double.infinity,
+                      ConstrainedBox(
+                        // 화면 높이 안에서 세로 가운데. 내용이 더 길면 스크롤.
+                        constraints: BoxConstraints(
+                          minHeight: (bounds.maxHeight - 64 - 40).clamp(
+                            0.0,
+                            double.infinity,
+                          ),
                         ),
                         child: Align(
                           alignment: Alignment.centerLeft,
@@ -162,7 +353,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             child: buildForm(
                               ((bounds.maxWidth / 2 - 144) / 300).clamp(
                                 1.2,
-                                1.8,
+                                1.5,
                               ),
                             ),
                           ),
