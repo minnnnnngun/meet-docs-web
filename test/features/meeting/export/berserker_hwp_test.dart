@@ -1,3 +1,4 @@
+// v6 (2026-12-16): 버서커 양식 회의의 HWP 제목 고정 테스트.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meet_docs_web/features/meeting/export/berserker_hwp.dart';
 import 'package:meet_docs_web/features/meeting/model/meeting_minutes_layout.dart';
@@ -98,6 +99,17 @@ void main() {
       createdAt: DateTime(2026),
     );
     expect(hwpTitle(blank), isNull);
+  });
+
+  test('버서커 회의록 양식으로 만든 회의는 HWP 제목을 양식 글 그대로 둔다', () {
+    final m = Meeting(
+      id: 'x',
+      title: '12월 3주차 정기회의',
+      status: MeetingStatus.completed,
+      createdAt: DateTime(2026),
+      sectionTitles: const [berserkerFormMarker],
+    );
+    expect(hwpTitle(m), isNull);
   });
 
   test('회의 내용 번호는 가, 나, 다 … 하 다음은 가1', () {

@@ -1,3 +1,5 @@
+// v6 (2026-12-16): 남은 할 일을 회의별로 묶어 최근 회의부터 보여 준다. 묶음은 접고 펼 수 있고
+//   (최근 3개 회의만 펼쳐 둠), 제목 옆에 남은 개수를 보여 준다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,6 +29,38 @@ const recentDoneFor = Duration(days: 7);
   }
   return (recent: recent, old: old);
 }
+
+/// 회의 하나의 할 일 묶음.
+typedef TodoGroup = ({
+  String meetingId,
+  String title,
+  DateTime createdAt,
+  List<TodoEntry> entries,
+});
+
+/// 할 일을 회의별로 묶는다. 최근 회의부터, 회의 안에서는 원래 순서대로.
+List<TodoGroup> groupByMeeting(Iterable<TodoEntry> entries) {
+  final groups = <String, TodoGroup>{};
+  for (final e in entries) {
+    groups
+        .putIfAbsent(
+          e.meetingId,
+          () => (
+            meetingId: e.meetingId,
+            title: e.meetingTitle,
+            createdAt: e.meetingCreatedAt,
+            entries: <TodoEntry>[],
+          ),
+        )
+        .entries
+        .add(e);
+  }
+  return groups.values.toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+}
+
+/// 처음에 펼쳐 둘 최근 회의 묶음 수.
+const openTodoGroups = 3;
 
 class TodoScreen extends ConsumerWidget {
   const TodoScreen({super.key});
@@ -145,7 +179,7 @@ class _Body extends StatelessWidget {
             ),
           )
         else ...[
-          _Section(title: '남은 할 일', entries: pending, removable: true),
+          _PendingByMeeting(entries: pending),
           if (split.recent.isNotEmpty) ...[
             const SizedBox(height: 40),
             _Section(title: '최근 한 일', entries: split.recent, removable: false),
@@ -259,11 +293,176 @@ class _Section extends StatelessWidget {
   }
 }
 
+/// 남은 할 일: 회의별 묶음.
+class _PendingByMeeting extends StatelessWidget {
+  const _PendingByMeeting({required this.entries});
+
+  final List<TodoEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = groupByMeeting(entries);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            '남은 할 일',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              color: WorkspaceColors.ink,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Divider(height: 1, color: WorkspaceColors.line),
+        if (groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Text(
+              '모두 끝냈어요.',
+              style: TextStyle(color: WorkspaceColors.muted),
+            ),
+          ),
+        for (final (i, g) in groups.indexed)
+          _MeetingGroup(
+            key: ValueKey('todo-group-${g.meetingId}'),
+            group: g,
+            initiallyOpen: i < openTodoGroups,
+          ),
+      ],
+    );
+  }
+}
+
+class _MeetingGroup extends StatefulWidget {
+  const _MeetingGroup({
+    super.key,
+    required this.group,
+    required this.initiallyOpen,
+  });
+
+  final TodoGroup group;
+  final bool initiallyOpen;
+
+  @override
+  State<_MeetingGroup> createState() => _MeetingGroupState();
+}
+
+class _MeetingGroupState extends State<_MeetingGroup> {
+  late bool _open = widget.initiallyOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.group;
+    final d = g.createdAt.toLocal();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          key: ValueKey('todo-group-toggle-${g.meetingId}'),
+          onTap: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                AnimatedRotation(
+                  turns: _open ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 22,
+                    color: WorkspaceColors.muted,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    g.title.trim().isEmpty ? '제목 없는 회의' : g.title,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: WorkspaceColors.ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '${d.month}월 ${d.day}일',
+                  style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: WorkspaceColors.primarySoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${g.entries.length}개 남음',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: WorkspaceColors.primary,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => context.push('/detail/${g.meetingId}'),
+                  child: const Text('회의록'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_open)
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, e) in g.entries.indexed)
+                  FadeSlideIn(
+                    key: ValueKey(
+                      '${e.meetingId}/${e.agendaItemId}/${e.index}/${e.text}',
+                    ),
+                    index: i,
+                    child: _TodoRow(
+                      entry: e,
+                      removable: true,
+                      showMeeting: false,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Divider(height: 1, color: WorkspaceColors.line),
+      ],
+    );
+  }
+}
+
 class _TodoRow extends ConsumerWidget {
-  const _TodoRow({super.key, required this.entry, required this.removable});
+  const _TodoRow({
+    super.key,
+    required this.entry,
+    required this.removable,
+    this.showMeeting = true,
+  });
 
   final TodoEntry entry;
   final bool removable;
+
+  /// 회의 묶음 안에서는 회의 표시를 하지 않는다.
+  final bool showMeeting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -325,15 +524,17 @@ class _TodoRow extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: InkWell(
-                onTap: () => context.push('/detail/${entry.meetingId}'),
-                borderRadius: BorderRadius.circular(6),
-                child: MeetingChip(entry.meetingTitle),
+            if (showMeeting) ...[
+              const SizedBox(width: 12),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: InkWell(
+                  onTap: () => context.push('/detail/${entry.meetingId}'),
+                  borderRadius: BorderRadius.circular(6),
+                  child: MeetingChip(entry.meetingTitle),
+                ),
               ),
-            ),
+            ],
             if (removable)
               IconButton(
                 onPressed: () => deleteActionItem(

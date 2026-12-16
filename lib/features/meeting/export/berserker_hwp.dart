@@ -1,4 +1,7 @@
+// v6 (2026-12-16): 버서커 회의록 양식으로 만든 회의는 HWP 맨 위 제목을 양식 글
+//   ("앱 개발 동아리‘버서커’회의록") 그대로 둔다.
 import '../../template/model/hwp_form.dart';
+import '../../template/model/template_model.dart';
 import '../model/meeting_minutes_layout.dart';
 import '../model/meeting_model.dart';
 
@@ -19,8 +22,10 @@ String hwpDate(DateTime d) {
   return '${l.year}. ${l.month}. ${l.day}.(${_weekdays[l.weekday - 1]})';
 }
 
-/// HWP 양식 맨 위 제목 칸에 넣을 글: 회의 제목(비었으면 null이라 양식 글을 그대로 둔다).
+/// HWP 양식 맨 위 제목 칸에 넣을 글: 회의 제목. null이면 양식 글을 그대로 둔다
+/// (버서커 회의록 양식으로 만든 회의이거나 회의 제목이 비었을 때).
 String? hwpTitle(Meeting m) {
+  if (m.sectionTitles.contains(berserkerFormMarker)) return null;
   final t = _line(m.title);
   return t.isEmpty ? null : t;
 }

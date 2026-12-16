@@ -1,3 +1,4 @@
+// v6 (2026-12-16): HWP 양식 안내를 넓힌 양식(아래 칸, {{ }} 자리 표시)에 맞게 고쳤다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -572,8 +573,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       if (!mounted) return;
       if (labels.isEmpty) {
         setState(
-          () =>
-              _formError = '양식에서 채울 칸을 찾지 못했어요. 왼쪽에 칸 이름, 오른쪽에 빈칸이 있는 표가 필요해요.',
+          () => _formError =
+              '양식에서 채울 칸을 찾지 못했어요. 표에 칸 이름을 쓰고 그 오른쪽이나 아래 칸을 비워 두거나, '
+              '채울 자리에 {{일시}}처럼 적어 주세요.',
         );
         return;
       }
@@ -800,13 +802,19 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           child: Text(
             _hwpScanning
                 ? '양식을 읽는 중… (처음엔 몇 초 걸려요)'
-                : _hwpFileName ??
-                      '표가 있는 .hwp 양식 (${maxHwpFormBytes ~/ 1024}KB 이하)',
+                : _hwpFileName ?? '.hwp 양식 (${maxHwpFormBytes ~/ 1024}KB 이하)',
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
           ),
         ),
       ],
+    ),
+    const SizedBox(height: 8),
+    Text(
+      '표의 칸 이름(일시, 안건 등) 오른쪽이나 아래 빈칸에 채워요. '
+      '표가 없거나 모양이 특이하면 채울 자리에 {{일시}}, {{안건}}처럼 적어 두면 그 자리에 채워요.',
+      key: const ValueKey('hwp-form-help'),
+      style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
     ),
     const SizedBox(height: 18),
     const AppModalLabel('양식 이름'),
@@ -831,7 +839,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       const AppModalLabel('칸마다 채울 내용'),
       const SizedBox(height: 4),
       Text(
-        '양식 왼쪽 칸 이름을 읽어 미리 골라 뒀어요. 바꾸려면 오른쪽을 눌러 주세요.',
+        '양식의 칸 이름과 {{ }} 자리 표시를 읽어 미리 골라 뒀어요. 바꾸려면 오른쪽을 눌러 주세요.',
         style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
       ),
       const SizedBox(height: 8),
