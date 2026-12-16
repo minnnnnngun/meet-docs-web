@@ -1,3 +1,4 @@
+// v3 (2026-12-16): Claude가 쓴 안건을 처리 화면에 나오는 대로 보여 주는 테스트를 더했다.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -198,5 +199,26 @@ void main() {
     await _pump(tester, _meeting(MeetingStatus.failed, error: '오류'));
     await tester.pump();
     expect(find.text('음성으로 다시 처리'), findsNothing);
+  });
+
+  testWidgets('AI 정리 중: Claude가 쓴 안건을 나오는 대로 보여 준다', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.analyzing));
+    expect(find.byKey(const ValueKey('analysis-preview')), findsNothing);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ResultScreen)),
+    );
+    container
+        .read(analysisPreviewProvider.notifier)
+        .set(
+          'm1',
+          '[{"agenda":"배포 일정","content":"금요일에 배포한다","decision":"금요일"},'
+              '{"agenda":"디자인","content":"색',
+        );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('배포 일정'), findsOneWidget);
+    expect(find.text('금요일에 배포한다'), findsOneWidget);
+    expect(find.text('디자인 정리 중'), findsOneWidget);
   });
 }

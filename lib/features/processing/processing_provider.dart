@@ -1,3 +1,4 @@
+// v3 (2026-12-16): Claude가 쓰는 중인 정리 글을 회의별로 담는 analysisPreviewProvider를 더했다.
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,8 +45,32 @@ final meetingProcessorProvider = Provider<MeetingProcessor>((ref) {
       enabled: isTeam,
       idToken: () async => auth.currentUser?.getIdToken(),
     ),
+    onAnalysisText: (id, text) =>
+        ref.read(analysisPreviewProvider.notifier).set(id, text),
   );
 });
+
+/// 회의별로 지금까지 받은 정리 결과 글(Claude가 쓰는 중). 처리 화면에 미리 보여 준다.
+class AnalysisPreviewNotifier extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() => const {};
+
+  void set(String meetingId, String? text) {
+    final next = Map.of(state);
+    if (text == null || text.isEmpty) {
+      if (!next.containsKey(meetingId)) return;
+      next.remove(meetingId);
+    } else {
+      next[meetingId] = text;
+    }
+    state = next;
+  }
+}
+
+final analysisPreviewProvider =
+    NotifierProvider<AnalysisPreviewNotifier, Map<String, String>>(
+      AnalysisPreviewNotifier.new,
+    );
 
 /// 이 탭에서 지금 처리 중인 회의 ID들. 화면과 따로 살아 있어서
 /// 다른 메뉴로 이동해도 처리가 계속된다.

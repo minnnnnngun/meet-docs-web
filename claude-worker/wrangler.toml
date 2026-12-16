@@ -7,5 +7,8 @@ compatibility_flags = ["nodejs_compat"]
 FIREBASE_PROJECT_ID = "meetdocs-team-1212"
 ALLOWED_ORIGINS = "https://meetdocs-team-1212.web.app,https://meetdocs-team-1212.firebaseapp.com"
 CLAUDE_MODEL = "claude-opus-5-5"
+# v2: 생각 수준. low(빠름) | medium | high
+# v3 (2026-12-16): 품질 유지를 위해 medium으로 되돌렸다.
+CLAUDE_EFFORT = "medium"
 
 # ANTHROPIC_API_KEY 는 코드에 두지 않는다: `npx wrangler secret put ANTHROPIC_API_KEY`

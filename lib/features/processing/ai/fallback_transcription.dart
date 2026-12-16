@@ -1,3 +1,4 @@
+// v3 (2026-12-16): analyzeRaw의 onPartial 인자를 받는다(Gemini는 한 번에 돌려주므로 쓰지 않는다).
 import '../audio/audio_preparer.dart';
 import 'ai_client.dart';
 import 'errors.dart';
@@ -39,6 +40,7 @@ class FallbackTranscription implements AiClient {
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
+    void Function(String text)? onPartial,
   }) => general.analyzeRaw(
     rawText,
     sectionTitles,

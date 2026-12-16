@@ -1,3 +1,4 @@
+// v3 (2026-12-16): 스트리밍(NDJSON) 응답과 스트림 중 오류 테스트를 더했다.
 import { describe, expect, it, vi } from "vitest";
 import { handle, type Deps } from "../src/handler";
 
@@ -68,5 +69,40 @@ describe("handle", () => {
       deps({ analyze: async () => { throw new Error("credit exhausted"); } }),
     );
     expect(res.status).toBe(502);
+  });
+
+  it("streams text as NDJSON when asked", async () => {
+    const res = await handle(
+      req({ prompt: "x", stream: true }, "good"),
+      deps({
+        analyze: async (_p, ev) => {
+          ev?.onDelta("[{");
+          ev?.onReset();
+          ev?.onDelta('[{"agenda":"a"}]');
+          return '[{"agenda":"a"}]';
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("ndjson");
+    const lines = (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
+    expect(lines).toEqual([
+      { t: "[{" },
+      { reset: true },
+      { t: '[{"agenda":"a"}]' },
+      { done: true, text: '[{"agenda":"a"}]' },
+    ]);
+  });
+
+  it("reports a streamed failure as an error line", async () => {
+    const res = await handle(
+      req({ prompt: "x", stream: true }, "good"),
+      deps({
+        analyze: async () => {
+          throw new Error("boom");
+        },
+      }),
+    );
+    expect((await res.text()).trim()).toBe('{"error":"claude failed"}');
   });
 });

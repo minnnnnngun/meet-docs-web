@@ -26,6 +26,7 @@ class _General implements AiClient {
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
+    void Function(String text)? onPartial,
   }) async => 'json:$rawText';
 }
 

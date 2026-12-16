@@ -1,3 +1,6 @@
+// v3 (2026-12-16): 워커에 stream: true로 요청해 정리 글을 생기는 대로 받고(NDJSON),
+//   onPartial로 화면에 알린다. 예전 워커처럼 JSON 한 번에 오면 그대로 읽는다.
+//   스트림이 오류로 끝나거나 끊기면 예전처럼 Gemini로 정리한다.
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -48,6 +51,7 @@ class ClaudeFirstAnalysis implements AiClient {
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
+    void Function(String text)? onPartial,
   }) async {
     if (enabled && workerUrl.isNotEmpty) {
       try {
@@ -58,10 +62,12 @@ class ClaudeFirstAnalysis implements AiClient {
             participants: participants,
             terms: terms,
           ),
-        );
+          onPartial,
+        ).timeout(_timeout);
         if (text != null) return text;
       } catch (e) {
         debugPrint('Claude 정리 실패, Gemini로 정리: $e');
+        onPartial?.call(''); // 보여 주던 중간 결과를 지운다.
       }
     }
     return inner.analyzeRaw(
@@ -72,24 +78,57 @@ class ClaudeFirstAnalysis implements AiClient {
     );
   }
 
-  Future<String?> _claude(String prompt) async {
+  /// 중간 서버에 글이 생기는 대로 보내 달라고 한다(NDJSON). 예전 서버처럼
+  /// JSON 한 번에 오면 그대로 읽는다. [onPartial]에는 지금까지 받은 글 전체를 준다.
+  Future<String?> _claude(
+    String prompt,
+    void Function(String text)? onPartial,
+  ) async {
     final token = await idToken();
     if (token == null) return null;
-    final res = await _http
-        .post(
-          Uri.parse(workerUrl),
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({'prompt': prompt}),
-        )
-        .timeout(_timeout);
+    final req = http.Request('POST', Uri.parse(workerUrl))
+      ..headers.addAll({
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      })
+      ..body = jsonEncode({'prompt': prompt, 'stream': true});
+    final res = await _http.send(req);
     if (res.statusCode != 200) {
       debugPrint('Claude 중간 서버 응답 ${res.statusCode}');
+      await res.stream.drain<void>();
       return null;
     }
-    final text = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['text'];
-    return text is String && text.trim().isNotEmpty ? text : null;
+    final type = res.headers['content-type'] ?? '';
+    if (!type.contains('ndjson')) {
+      final body = await res.stream.bytesToString();
+      final text = (jsonDecode(body) as Map)['text'];
+      return text is String && text.trim().isNotEmpty ? text : null;
+    }
+
+    final buf = StringBuffer();
+    final sinceShown = Stopwatch()..start();
+    await for (final line
+        in res.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+      if (line.trim().isEmpty) continue;
+      final msg = jsonDecode(line) as Map;
+      if (msg['t'] case final String t) {
+        buf.write(t);
+        // 화면을 너무 자주 새로 그리지 않게 0.25초에 한 번만 알린다.
+        if (onPartial != null && sinceShown.elapsedMilliseconds >= 250) {
+          sinceShown.reset();
+          onPartial(buf.toString());
+        }
+      } else if (msg['reset'] == true) {
+        buf.clear();
+        onPartial?.call('');
+      } else if (msg['done'] == true) {
+        final text = msg['text'];
+        return text is String && text.trim().isNotEmpty ? text : null;
+      } else if (msg['error'] != null) {
+        debugPrint('Claude 정리 실패: ${msg['error']}');
+        return null;
+      }
+    }
+    return null; // 끝 신호 없이 끊겼다.
   }
 }

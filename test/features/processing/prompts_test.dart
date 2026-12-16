@@ -1,3 +1,4 @@
+// v3 (2026-12-16): 정리 지시의 분량 상한 테스트를 더했다.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meet_docs_web/features/processing/ai/prompts.dart';
 
@@ -49,5 +50,12 @@ void main() {
 
   test('기본 양식이면 번호만 있는 안건 제목을 쓰지 말라고 지시한다', () {
     expect(analyzePrompt('원문', const []), contains('번호만 쓰지 마세요'));
+  });
+
+  test('정리 지시에 분량 상한을 넣는다', () {
+    final p = analyzePrompt('원문', const []);
+    expect(p, contains('discussions: 최대 5개'));
+    expect(p, contains('전체 최대 8개'));
+    expect(p, contains('actionItems: 최대 5개'));
   });
 }

@@ -1,3 +1,5 @@
+// v2 (2026-12-16): 녹음을 모노·32Kbps로 받는다(기본값보다 파일이 몇 배 작다).
+//   음성 인식에는 충분한 음질이고, 처리할 때 디코딩·보관·전송이 빨라진다.
 import 'dart:async';
 import 'dart:js_interop';
 
@@ -7,6 +9,9 @@ import '../processing/ai/errors.dart';
 import 'audio_recorder.dart';
 
 AudioRecorder createAudioRecorder() => WebAudioRecorder();
+
+/// 녹음 비트레이트. 말소리 인식에는 32Kbps 모노면 충분하다.
+const recordingBitsPerSecond = 32000;
 
 /// 브라우저 MediaRecorder 녹음. 1초마다 조각을 모아 두고 멈추면 합친다.
 class WebAudioRecorder implements AudioRecorder {
@@ -26,8 +31,11 @@ class WebAudioRecorder implements AudioRecorder {
   Future<void> start() async {
     final devices = web.window.navigator.mediaDevices;
     try {
+      // 모노로 받는다. 지원하지 않는 브라우저는 이 조건을 무시하고 그냥 녹음한다.
       _stream = await devices
-          .getUserMedia(web.MediaStreamConstraints(audio: true.toJS))
+          .getUserMedia(
+            web.MediaStreamConstraints(audio: {'channelCount': 1}.jsify()!),
+          )
           .toDart;
     } catch (_) {
       throw const UserFacingException(
@@ -38,12 +46,13 @@ class WebAudioRecorder implements AudioRecorder {
       (c) => web.MediaRecorder.isTypeSupported(c.$1),
     );
     _mime = supported.isEmpty ? '' : supported.first.$1;
-    final recorder = _mime.isEmpty
-        ? web.MediaRecorder(_stream!)
-        : web.MediaRecorder(
-            _stream!,
-            web.MediaRecorderOptions(mimeType: _mime),
-          );
+    final options =
+        <String, Object>{
+              'audioBitsPerSecond': recordingBitsPerSecond,
+              if (_mime.isNotEmpty) 'mimeType': _mime,
+            }.jsify()!
+            as web.MediaRecorderOptions;
+    final recorder = web.MediaRecorder(_stream!, options);
     recorder.ondataavailable = ((web.BlobEvent e) {
       if (e.data.size > 0) _parts.add(e.data);
     }).toJS;

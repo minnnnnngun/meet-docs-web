@@ -1,3 +1,7 @@
+// v2 (2026-12-16): AudioChunk에 fallback(WAV로 다시 만들기)을 추가했다.
+//   조각을 Opus로 압축해 보내다가 AI가 그 형식을 못 읽으면 WAV로 다시 보낸다.
+// v3 (2026-12-16): 동시 받아쓰기 수를 --dart-define=TRANSCRIBE_CONCURRENCY로 바꿀 수 있게 했다(기본 4).
+//   PreparedAudio가 조각마다 Future를 갖게 해, 압축이 끝난 조각부터 바로 받아쓰게 했다.
 import 'dart:typed_data';
 
 import 'chunk_plan.dart';
@@ -9,8 +13,13 @@ const inlineLimitBytes = 14 * 1024 * 1024;
 /// 원본 그대로 한 번에 보내는 최대 길이(초). 이보다 길면 나눠서 동시에 받아쓰는 게 빠르다.
 const inlineMaxDurationSec = minChunkSeconds * 2;
 
-/// 동시에 받아쓰는 조각 수. 무료 등급 분당 한도에 덜 걸리도록 3개로 둔다.
-const transcribeConcurrency = 4;
+/// 동시에 받아쓰는 조각 수. 무료 등급 분당 한도에 덜 걸리도록 기본 4개.
+/// 빌드할 때 --dart-define=TRANSCRIBE_CONCURRENCY=6 처럼 바꿀 수 있다(1 미만이면 1).
+const _concurrencySetting = int.fromEnvironment(
+  'TRANSCRIBE_CONCURRENCY',
+  defaultValue: 4,
+);
+const transcribeConcurrency = _concurrencySetting < 1 ? 1 : _concurrencySetting;
 
 /// 디코딩해 자를 때의 표본화율과 가장 긴 조각 길이(초).
 const targetSampleRate = 16000;
@@ -22,13 +31,25 @@ const maxDurationSec = 7200;
 class AudioChunk {
   final Uint8List bytes;
   final String mimeType;
-  const AudioChunk(this.bytes, this.mimeType);
+
+  /// 압축한 조각을 AI가 읽지 못할 때 보낼 무압축(WAV) 조각을 만든다. 없으면 null.
+  final Future<AudioChunk> Function()? fallback;
+  const AudioChunk(this.bytes, this.mimeType, {this.fallback});
 }
 
 class PreparedAudio {
-  final List<AudioChunk> chunks;
+  /// 조각마다 준비(압축)가 끝나면 완료되는 Future. 앞 조각부터 준비된다.
+  final List<Future<AudioChunk>> pending;
   final int? durationSec;
-  const PreparedAudio(this.chunks, {this.durationSec});
+
+  /// 이미 준비된 조각들.
+  PreparedAudio(List<AudioChunk> chunks, {this.durationSec})
+    : pending = [for (final c in chunks) Future.value(c)];
+
+  /// 준비 중인 조각들. 받아쓰기는 준비된 조각부터 시작한다.
+  PreparedAudio.pending(this.pending, {this.durationSec});
+
+  int get length => pending.length;
 }
 
 abstract class AudioPreparer {

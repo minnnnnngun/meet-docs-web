@@ -1,3 +1,4 @@
+// v3 (2026-12-16): 본문 할 일·한 일 거르기와 목록 개수 상한 테스트를 더했다.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meet_docs_web/features/processing/ai/agenda_parser.dart';
 
@@ -65,5 +66,17 @@ void main() {
     expect(a.discussions, ['금요일 배포', '한 일주일 정도 걸린다']);
     expect(a.actionItems, ['서버 점검', 'QA 요청']);
     expect(a.completedItems, isEmpty);
+  });
+
+  test('논의 내용과 발언은 상한까지만 읽고, 할 일은 자르지 않는다', () {
+    final items = parseAgenda(
+      '[{"agenda":"a","discussions":["1","2","3","4","5","6","7"],'
+      '"speakerPoints":["a","b","c","d","e","f","g","h","i","j"],'
+      '"actionItems":["1","2","3","4","5","6"]}]',
+    );
+    final a = items.single;
+    expect(a.discussions, ['1', '2', '3', '4', '5']);
+    expect(a.speakerPoints, hasLength(8));
+    expect(a.actionItems, hasLength(6));
   });
 }

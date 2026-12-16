@@ -1,3 +1,10 @@
+// v2 (2026-12-16): 생각 수준(effort)을 CLAUDE_EFFORT로 정하고 기본값을 "low"로 낮췄다.
+//   회의록 정리는 깊은 추론이 필요 없어 품질 차이는 작고, 생각 토큰이 줄어 응답이 빨라진다.
+//   품질이 아쉬우면 wrangler.toml에서 CLAUDE_EFFORT = "medium"으로 되돌리면 된다(v1 동작).
+// v3 (2026-12-16): 품질을 유지하려고 기본값을 다시 "medium"으로 했다(속도는 빠른 모드와
+//   스트리밍으로 줄인다). 정리 글을 finalMessage()까지 기다리지 않고 생기는 대로
+//   브라우저에 보낸다(events.onDelta → handler의 NDJSON 스트림). 빠른 모드가 실패해
+//   일반 속도로 다시 할 때는 onReset으로 보낸 글을 버리게 알린다.
 import Anthropic from "@anthropic-ai/sdk";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { handle } from "./handler";
@@ -7,6 +14,15 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   ALLOWED_ORIGINS: string;
   CLAUDE_MODEL: string;
+  /** low | medium | high. 없거나 잘못된 값이면 medium. */
+  CLAUDE_EFFORT?: string;
+}
+
+type Effort = "low" | "medium" | "high";
+
+export function effortFrom(value: string | undefined): Effort {
+  const v = (value ?? "").trim().toLowerCase();
+  return v === "low" || v === "high" ? v : "medium";
 }
 
 // Firebase ID 토큰 서명 키(Google 공개키).
@@ -24,6 +40,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const project = env.FIREBASE_PROJECT_ID;
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+    const effort = effortFrom(env.CLAUDE_EFFORT);
     return handle(request, {
       allowedOrigins: env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()),
 
@@ -48,29 +65,31 @@ export default {
         return res.ok;
       },
 
-      async analyze(prompt) {
-        const run = (fast: boolean) =>
-          client.beta.messages
-            .stream(
+      async analyze(prompt, events) {
+        const run = (fast: boolean) => {
+          const stream = client.beta.messages.stream(
               {
                 model: env.CLAUDE_MODEL,
                 max_tokens: 32000,
                 betas: ["server-side-fallback-2026-07-01"],
                 fallbacks: "default",
-                output_config: { effort: "medium" },
+                output_config: { effort },
                 ...(fast ? { speed: "fast" as const } : {}),
                 system: SYSTEM,
                 messages: [{ role: "user", content: prompt }],
               },
               // 빠른 모드는 한도(429)에 걸리면 기다리지 않고 바로 일반 속도로 다시 한다.
               fast ? { maxRetries: 0 } : undefined,
-            )
-            .finalMessage();
+          );
+          if (events) stream.on("text", (t) => events.onDelta(t));
+          return stream.finalMessage();
+        };
         // 빠른 모드(같은 모델, 출력 속도만 빠름)로 먼저 하고, 실패하면 일반 속도로 한 번 더.
         let message;
         try {
           message = await run(true);
         } catch {
+          events?.onReset(); // 빠른 모드에서 보낸 글은 버리고 처음부터 다시 쓴다.
           message = await run(false);
         }
         if (message.stop_reason === "refusal") throw new Error("refused");

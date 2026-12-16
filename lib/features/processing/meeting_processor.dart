@@ -1,3 +1,8 @@
+// v2 (2026-12-16): 압축(Opus) 조각을 AI가 읽지 못하면 그 조각을 WAV로 다시 보내고,
+//   이후 조각도 WAV로 보낸다(_transcribeChunk).
+// v3 (2026-12-16): 조각이 압축되는 대로(audio.pending) 받아쓰기를 시작한다. 동시 처리 수·
+//   진행률·조각 순서는 그대로다. 정리 결과를 생기는 대로 onAnalysisText로 알리고(Claude),
+//   받아쓰기·정리에 걸린 시간을 회의에 남긴다.
 import 'package:flutter/foundation.dart';
 
 import '../meeting/data/meeting_repository.dart';
@@ -18,8 +23,12 @@ class MeetingProcessor {
     this._ai, {
     this.retryDelay = const Duration(seconds: 5),
     this.rateLimitDelay = const Duration(seconds: 60),
+    this.onAnalysisText,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
+
+  /// 정리 결과가 생기는 대로(Claude) 회의별로 알린다. 끝나면 null.
+  final void Function(String meetingId, String? text)? onAnalysisText;
 
   final MeetingRepository _repo;
   final AudioPreparer _preparer;
@@ -41,7 +50,7 @@ class MeetingProcessor {
   }) => _guard(meetingId, () async {
     final watch = Stopwatch()..start();
     final audio = await _preparer.prepare(bytes, fileName);
-    final total = audio.chunks.length;
+    final total = audio.length;
     await _repo.updateProgress(meetingId, done: 0, total: total);
 
     // 조각을 최대 [transcribeConcurrency]개까지 동시에 받아쓴다.
@@ -55,9 +64,8 @@ class MeetingProcessor {
       while (next < total && !stopped) {
         final i = next++;
         try {
-          parts[i] = await _withRetry(
-            () => _ai.transcribe(audio.chunks[i], terms: terms),
-          );
+          final chunk = await audio.pending[i]; // 압축이 끝나기를 기다린다.
+          parts[i] = await _withRetry(() => _transcribeChunk(chunk, terms));
         } catch (_) {
           stopped = true;
           rethrow;
@@ -84,6 +92,28 @@ class MeetingProcessor {
     await _analyze(meetingId, rawText, sectionTitles, participants, terms);
   });
 
+  /// 압축 조각을 AI가 거절한 적이 있으면 true — 이후로는 처음부터 WAV로 보낸다.
+  bool _compressedRejected = false;
+
+  Future<String> _transcribeChunk(AudioChunk chunk, List<String> terms) async {
+    final fallback = chunk.fallback;
+    if (fallback != null && _compressedRejected) {
+      return _ai.transcribe(await fallback(), terms: terms);
+    }
+    try {
+      return await _ai.transcribe(chunk, terms: terms);
+    } on RateLimitException {
+      rethrow;
+    } on UserFacingException {
+      rethrow;
+    } catch (e) {
+      if (fallback == null) rethrow;
+      debugPrint('압축 음성 받아쓰기 실패, WAV로 다시 보냄: $e');
+      _compressedRejected = true;
+      return _ai.transcribe(await fallback(), terms: terms);
+    }
+  }
+
   Future<bool> reanalyze(
     String meetingId,
     String rawText,
@@ -104,19 +134,25 @@ class MeetingProcessor {
     List<String> terms,
   ) async {
     final watch = Stopwatch()..start();
-    final json = await _withRetry(
-      () => _ai.analyzeRaw(
-        rawText,
-        sectionTitles,
-        participants: participants,
-        terms: terms,
-      ),
-    );
-    await _repo.saveAgenda(
-      meetingId,
-      parseAgenda(json),
-      analyzeSec: watch.elapsed.inSeconds,
-    );
+    final show = onAnalysisText;
+    try {
+      final json = await _withRetry(
+        () => _ai.analyzeRaw(
+          rawText,
+          sectionTitles,
+          participants: participants,
+          terms: terms,
+          onPartial: show == null ? null : (t) => show(meetingId, t),
+        ),
+      );
+      await _repo.saveAgenda(
+        meetingId,
+        parseAgenda(json),
+        analyzeSec: watch.elapsed.inSeconds,
+      );
+    } finally {
+      show?.call(meetingId, null); // 저장한 뒤에 지워야 화면이 깜빡이지 않는다.
+    }
   }
 
   /// 한 번 실패하면 잠시 뒤 한 번만 다시 시도한다(결과 형식 오류는 재시도 안 함).

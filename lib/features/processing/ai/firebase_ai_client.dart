@@ -1,3 +1,4 @@
+// v3 (2026-12-16): 정리 결과 스키마의 목록 필드에 개수 상한을 두었다.
 import 'package:firebase_ai/firebase_ai.dart';
 
 import '../audio/audio_preparer.dart';
@@ -48,16 +49,18 @@ class FirebaseAiClient implements AiClient {
   final GenerativeModel _dedicated;
   final GenerativeModel _analyzer;
 
-  static final _strings = Schema.array(items: Schema.string());
+  // v3 (2026-12-16): 목록 필드에 개수 상한(maxItems)을 둬 정리 결과를 짧게 한다.
+  static Schema _strings(int max) =>
+      Schema.array(items: Schema.string(), maxItems: max);
   static final _agendaSchema = Schema.array(
     items: Schema.object(
       properties: {
         'agenda': Schema.string(),
         'content': Schema.string(nullable: true),
-        'discussions': _strings,
-        'speakerPoints': _strings,
+        'discussions': _strings(maxDiscussions),
+        'speakerPoints': _strings(maxSpeakerPoints),
         'decision': Schema.string(nullable: true),
-        'actionItems': _strings,
+        'actionItems': _strings(maxActionItems),
       },
       optionalProperties: ['content', 'decision'],
     ),
@@ -86,6 +89,7 @@ class FirebaseAiClient implements AiClient {
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
+    void Function(String text)? onPartial,
   }) => _call(_analyzer, [
     Content.text(
       analyzePrompt(

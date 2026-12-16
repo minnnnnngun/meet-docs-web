@@ -1,7 +1,9 @@
+// v3 (2026-12-16): 논의 내용·발언 목록을 정리 지시의 개수 상한까지만 읽는다.
 import 'dart:convert';
 
 import '../../meeting/model/meeting_model.dart';
 import '../../meeting/model/task_lines.dart';
+import 'prompts.dart' show maxDiscussions, maxSpeakerPoints;
 import 'errors.dart';
 
 export 'errors.dart';
@@ -33,11 +35,15 @@ List<AgendaItem> parseAgenda(String raw) {
       () {
         final moved = <String>[];
         final actions = [...strList(m['actionItems'])];
-        final discussions = stripTaskLines(strList(m['discussions']), moved);
+        // v3 (2026-12-16): 지시한 개수보다 많이 와도 상한까지만 쓴다(할 일은 자르지 않는다).
+        final discussions = stripTaskLines(
+          strList(m['discussions']),
+          moved,
+        ).take(maxDiscussions).toList();
         final speakerPoints = stripTaskLines(
           strList(m['speakerPoints']),
           moved,
-        );
+        ).take(maxSpeakerPoints).toList();
         final content = stripTaskText(m['content']?.toString(), moved);
         final decision = stripTaskText(m['decision']?.toString(), moved);
         for (final t in moved) {

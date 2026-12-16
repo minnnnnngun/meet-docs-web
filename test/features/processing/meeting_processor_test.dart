@@ -1,3 +1,4 @@
+// v3 (2026-12-16): 압축이 끝난 조각부터 받아쓰기, 동시 처리 4개, 정리 중간 결과 알림 테스트.
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -55,9 +56,11 @@ class FakeAi implements AiClient {
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
+    void Function(String text)? onPartial,
   }) async {
     lastParticipants = participants;
     lastAnalyzeTerms = terms;
+    onPartial?.call('[{');
     return analysis;
   }
 }
@@ -179,6 +182,41 @@ void main() {
 
     expect((await meeting(id))['status'], 'completed');
     expect(ai.transcribeCalls, 3);
+  });
+
+  // v2 (2026-12-16): 압축(Opus) 조각을 AI가 거절하면 WAV로 다시 보낸다.
+  test('압축 조각을 읽지 못하면 WAV로 다시 보내고 이후 조각도 WAV로 보낸다', () async {
+    final id = await newMeeting();
+    final sent = <String>[];
+    final wav = [
+      for (var i = 0; i < 2; i++)
+        AudioChunk(Uint8List.fromList([10 + i]), 'audio/wav'),
+    ];
+    for (final (i, c) in wav.indexed) {
+      ai._index[c.bytes] = i;
+    }
+    final audio = PreparedAudio([
+      for (var i = 0; i < 2; i++)
+        AudioChunk(
+          Uint8List.fromList([20 + i]),
+          'audio/ogg',
+          fallback: () async => wav[i],
+        ),
+    ], durationSec: 900);
+    final picky = _OggRejectingAi(ai, sent);
+    final ok = await MeetingProcessor(
+      repo,
+      FakePreparer(audio),
+      picky,
+      retryDelay: Duration.zero,
+      rateLimitDelay: Duration.zero,
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+
+    expect(ok, isTrue);
+    expect((await meeting(id))['rawText'], 'T0\nT1');
+    expect(sent.where((m) => m == 'audio/wav').length, 2);
+    // 동시에 시작한 조각은 둘 다 ogg로 한 번씩 시도할 수 있지만 그 이상은 아니다.
+    expect(sent.where((m) => m == 'audio/ogg').length, lessThanOrEqualTo(2));
   });
 
   test('분당 한도가 두 번 연속이면 1분 뒤 다시 하라는 문구로 실패한다', () async {
@@ -382,6 +420,50 @@ void main() {
       );
     });
   });
+
+  test('정리 중간 결과를 알리고, 저장한 뒤에는 지운다', () async {
+    final id = await newMeeting();
+    final seen = <(String, String?)>[];
+    await MeetingProcessor(
+      repo,
+      FakePreparer(chunks(1)),
+      ai,
+      retryDelay: Duration.zero,
+      onAnalysisText: (m, t) => seen.add((m, t)),
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+    expect(seen, [(id, '[{'), (id, null)]);
+    expect((await meeting(id))['status'], 'completed');
+  });
+
+  test('압축이 끝난 조각부터 받아쓰고, 원문은 조각 순서대로 잇는다', () async {
+    final id = await newMeeting();
+    final list = [
+      for (var i = 0; i < 2; i++)
+        AudioChunk(Uint8List.fromList([i]), 'audio/wav'),
+    ];
+    for (final (i, c) in list.indexed) {
+      ai._index[c.bytes] = i;
+    }
+    final first = Completer<AudioChunk>();
+    final second = Completer<AudioChunk>();
+    final done = processor(
+      PreparedAudio.pending([first.future, second.future], durationSec: 60),
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+    await pumpEventQueue();
+    expect(ai.transcribeCalls, 0);
+    // 뒤 조각이 먼저 준비되면 그것부터 받아쓴다.
+    second.complete(list[1]);
+    await pumpEventQueue();
+    expect(ai.transcribeCalls, 1);
+    first.complete(list[0]);
+    expect(await done, isTrue);
+    expect(ai.transcribeCalls, 2);
+    expect((await meeting(id))['rawText'], 'T0\nT1');
+  });
+
+  test('동시 받아쓰기 수 기본값은 4', () {
+    expect(transcribeConcurrency, 4);
+  });
 }
 
 class _GateAi implements AiClient {
@@ -408,5 +490,38 @@ class _GateAi implements AiClient {
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
+    void Function(String text)? onPartial,
   }) async => '[{"agenda": "x"}]';
+}
+
+/// ogg 조각은 형식 오류로 거절하고, 나머지는 [inner]에 맡긴다.
+class _OggRejectingAi implements AiClient {
+  _OggRejectingAi(this.inner, this.sent);
+  final FakeAi inner;
+  final List<String> sent;
+
+  @override
+  Future<String> transcribe(
+    AudioChunk chunk, {
+    String? previousTail,
+    List<String> terms = const [],
+  }) async {
+    sent.add(chunk.mimeType);
+    if (chunk.mimeType == 'audio/ogg') throw Exception('unsupported mime type');
+    return inner.transcribe(chunk, previousTail: previousTail, terms: terms);
+  }
+
+  @override
+  Future<String> analyzeRaw(
+    String rawText,
+    List<String> sectionTitles, {
+    List<String> participants = const [],
+    List<String> terms = const [],
+    void Function(String text)? onPartial,
+  }) => inner.analyzeRaw(
+    rawText,
+    sectionTitles,
+    participants: participants,
+    terms: terms,
+  );
 }

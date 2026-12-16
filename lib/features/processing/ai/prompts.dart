@@ -1,4 +1,12 @@
+// v3 (2026-12-16): Claude가 쓰는 양을 줄여 정리를 빠르게 한다. 다섯 필드(content·discussions·
+//   speakerPoints·decision·actionItems)는 모두 화면·내보내기·할 일에 쓰여 그대로 두고,
+//   길이와 개수 상한(agendaLimits)을 지시에 넣었다.
 import '../../template/model/template_model.dart';
+
+/// 안건 하나에 쓰는 목록 개수 상한(정리 지시와 결과 읽기에 함께 쓴다).
+const maxDiscussions = 5;
+const maxSpeakerPoints = 8;
+const maxActionItems = 5;
 
 /// 받아쓰기 지시. 조각으로 나눈 음성이면 앞 조각의 끝부분을 넘겨
 /// 화자 표기와 문맥이 이어지게 한다.
@@ -89,6 +97,16 @@ String analyzePrompt(
     ..writeln('각 항목 필드: agenda(안건 제목), content(요약), discussions(논의 내용 목록),')
     ..writeln('speakerPoints(화자별 주요 발언 목록), decision(결론, 없으면 null),')
     ..writeln('actionItems(앞으로 할 일 목록).')
+    ..writeln()
+    ..writeln('분량 (짧고 핵심만):')
+    ..writeln('- content: 1~2문장.')
+    ..writeln('- discussions: 최대 $maxDiscussions개, 항목마다 한 문장.')
+    ..writeln(
+      '- speakerPoints: 화자당 1~2개, 전체 최대 $maxSpeakerPoints개, "이름: 발언 요지" 한 문장.',
+    )
+    ..writeln('- decision: 한 문장(없으면 null).')
+    ..writeln('- actionItems: 최대 $maxActionItems개, 짧은 명사형 문장.')
+    ..writeln('- 같은 내용을 여러 필드에 되풀이하지 마세요.')
     ..writeln('agenda에는 주제 이름만 쓰고 "안건 1:", "1." 같은 번호 머리말은 붙이지 마세요.')
     ..writeln()
     ..writeln('할 일·한 일 규칙 (반드시 지키세요):')

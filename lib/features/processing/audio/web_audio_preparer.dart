@@ -1,3 +1,9 @@
+// v2 (2026-12-16): 조각을 16kHz WAV(초당 32KB) 대신 Opus(초당 약 3KB)로 압축해 보낸다.
+//   7분 조각 13.4MB → 약 1.3MB. 업로드 시간이 약 10분의 1로 줄어든다.
+//   브라우저가 Opus 인코딩을 지원하지 않으면 예전처럼 WAV로 보낸다.
+// v3 (2026-12-16): 모든 조각을 다 압축한 뒤 시작하지 않고, 앞 조각부터 차례로 압축해
+//   끝나는 대로 받아쓰기를 시작하게 했다(PreparedAudio.pending). 첫 조각 받아쓰기가
+//   압축 전체 시간만큼 빨리 시작된다.
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
@@ -6,6 +12,7 @@ import 'package:web/web.dart' as web;
 
 import 'audio_preparer.dart';
 import 'chunk_plan.dart';
+import 'opus_encoder_web.dart';
 import 'silence_trimmer.dart';
 import 'wav_encoder.dart';
 
@@ -46,21 +53,36 @@ class WebAudioPreparer implements AudioPreparer {
       (mono.length / targetSampleRate).ceil(),
       concurrency: transcribeConcurrency,
     );
-    final chunks = [
-      for (final (start, end) in quietChunkRanges(
-        mono,
-        targetSampleRate,
-        count,
-      ))
-        AudioChunk(
-          encodeWav16(
-            Float32List.sublistView(mono, start, end),
-            targetSampleRate,
-          ),
-          'audio/wav',
-        ),
-    ];
-    return PreparedAudio(chunks, durationSec: duration);
+    // 앞 조각부터 하나씩 압축한다. 다 끝나기를 기다리지 않고 돌려주어,
+    // 받아쓰기는 압축이 끝난 조각부터 바로 시작한다.
+    final pending = <Future<AudioChunk>>[];
+    Future<void> previous = Future.value();
+    for (final (start, end) in quietChunkRanges(
+      mono,
+      targetSampleRate,
+      count,
+    )) {
+      final chunk = previous.then(
+        (_) => _encodeChunk(Float32List.sublistView(mono, start, end)),
+      );
+      pending.add(chunk);
+      previous = chunk.then((_) {}, onError: (_) {});
+    }
+    return PreparedAudio.pending(pending, durationSec: duration);
+  }
+
+  /// 조각 하나를 Opus(Ogg)로 압축한다. 못 하면 WAV.
+  Future<AudioChunk> _encodeChunk(Float32List samples) async {
+    AudioChunk wav() =>
+        AudioChunk(encodeWav16(samples, targetSampleRate), 'audio/wav');
+    Uint8List? ogg;
+    try {
+      ogg = await encodeOggOpus(samples, targetSampleRate);
+    } catch (_) {
+      ogg = null;
+    }
+    if (ogg == null) return wav();
+    return AudioChunk(ogg, 'audio/ogg', fallback: () async => wav());
   }
 
   /// <audio> 요소로 길이(초)를 읽는다. 알 수 없으면 null.

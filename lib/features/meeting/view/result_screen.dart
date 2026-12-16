@@ -1,3 +1,4 @@
+// v3 (2026-12-16): AI 정리 중에 Claude가 다 쓴 안건부터 카드로 보여 준다(_AnalysisPreview).
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../../../core/theme/workspace_theme.dart';
 import '../../../core/utils/clock_provider.dart';
 import '../../../shared/widgets/rising_arrows.dart';
 import '../../../shared/widgets/sidebar.dart';
+import '../../processing/ai/partial_agenda.dart';
 import '../../processing/processing_provider.dart';
 import '../export/minutes_download.dart';
 import '../model/meeting_model.dart';
@@ -62,7 +64,12 @@ class ResultScreen extends ConsumerWidget {
               }
               return switch (meeting.status) {
                 MeetingStatus.transcribing ||
-                MeetingStatus.analyzing => _Processing(meeting: meeting),
+                MeetingStatus.analyzing => _Processing(
+                  meeting: meeting,
+                  preview: ref.watch(
+                    analysisPreviewProvider.select((m) => m[meeting.id]),
+                  ),
+                ),
                 MeetingStatus.failed => _ErrorCard(
                   title: '처리 중 오류가 발생했어요',
                   message: meeting.error ?? '처리 중 오류가 발생했습니다.',
@@ -82,9 +89,12 @@ class ResultScreen extends ConsumerWidget {
 }
 
 class _Processing extends StatelessWidget {
-  const _Processing({required this.meeting});
+  const _Processing({required this.meeting, this.preview});
 
   final Meeting meeting;
+
+  /// Claude가 지금까지 쓴 정리 결과(없으면 null).
+  final String? preview;
 
   @override
   Widget build(BuildContext context) {
@@ -186,6 +196,8 @@ class _Processing extends StatelessWidget {
                 ],
               ),
             ),
+            if (!transcribing && preview != null)
+              _AnalysisPreview(partial: readPartialAgenda(preview!)),
             const SizedBox(height: 28),
             Text(
               '처리가 끝날 때까지 이 탭을 닫지 마세요. 다른 메뉴로 이동하는 것은 괜찮습니다.',
@@ -622,6 +634,114 @@ class _Result extends StatelessWidget {
           sectionTitles: meeting.sectionTitles,
         ),
       ],
+    );
+  }
+}
+
+/// Claude가 쓰는 대로 다 만든 안건부터 보여 준다.
+class _AnalysisPreview extends StatelessWidget {
+  const _AnalysisPreview({required this.partial});
+
+  final PartialAgenda partial;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = partial.finished;
+    final drafting = partial.drafting;
+    if (items.isEmpty && drafting == null) return const SizedBox.shrink();
+    return ConstrainedBox(
+      key: const ValueKey('analysis-preview'),
+      constraints: const BoxConstraints(maxWidth: 640),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '지금까지 정리된 안건',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: WorkspaceColors.muted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final (i, a) in items.indexed)
+              FadeSlideIn(
+                key: ValueKey('preview-$i'),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: WorkspaceColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: WorkspaceColors.line),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        a.agenda,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: WorkspaceColors.ink,
+                        ),
+                      ),
+                      if (a.content?.trim().isNotEmpty == true) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          a.content!.trim(),
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.5,
+                            color: WorkspaceColors.ink,
+                          ),
+                        ),
+                      ],
+                      if (a.decision?.trim().isNotEmpty == true) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '결론: ${a.decision!.trim()}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: WorkspaceColors.primary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            if (drafting != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: WorkspaceColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        drafting.isEmpty ? '다음 안건을 쓰는 중' : '$drafting 정리 중',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: WorkspaceColors.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

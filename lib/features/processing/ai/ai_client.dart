@@ -1,3 +1,4 @@
+// v3 (2026-12-16): analyzeRaw에 onPartial(생기는 대로 받은 정리 글)을 더했다.
 import '../audio/audio_preparer.dart';
 
 /// 받아쓰기와 안건 정리를 맡는 AI. 테스트에서는 가짜로 바꾼다.
@@ -15,5 +16,6 @@ abstract class AiClient {
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
+    void Function(String text)? onPartial,
   });
 }
