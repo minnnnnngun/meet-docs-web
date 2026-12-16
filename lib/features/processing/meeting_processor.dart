@@ -1,3 +1,5 @@
+// v6 (2026-12-16): 길이와 상관없이 조각이 2개 이상이면 앞부분을 먼저 정리한다(사용자 요청).
+//   받아쓰기가 한 차례에 끝나는 회의는 조각 절반에서 나눈다.
 // v5 (2026-12-16): 받아쓰기가 여러 차례 도는 긴 회의는 앞부분이 받아써지는 대로 먼저 정리하고,
 //   다 받아쓴 뒤에는 뒷부분만 정리해 합친다(splitPoint, mergeAgendaParts). 앞부분 정리가 실패하면
 //   예전처럼 전체를 한 번에 정리한다. 정리 중 미리보기를 회의 문서에도 남겨 다른 탭·기기에서도 보인다.
@@ -22,12 +24,13 @@ import 'audio/audio_preparer.dart';
 const _minuteLimitMessage = 'AI 사용량이 잠시 몰렸습니다. 1분쯤 뒤 다시 시도해 주세요';
 const _genericMessage = '처리 중 오류가 발생했습니다. 다시 시도해 주세요';
 
-/// 앞부분으로 먼저 정리할 조각 수. 받아쓰기가 한 차례에 끝나면(조각 수 ≤ 동시 처리 수)
-/// 나눠도 빨라지지 않으므로 0(나누지 않음). 차례 경계에서 나눠, 앞부분 정리가
-/// 남은 차례를 받아쓰는 동안 돌게 한다.
+/// 앞부분으로 먼저 정리할 조각 수(0이면 나누지 않음: 조각이 1개).
+/// 받아쓰기가 한 차례에 끝나면(조각 수 ≤ 동시 처리 수) 절반에서 나누고,
+/// 여러 차례 돌면 차례 경계에서 나눠 앞부분 정리가 남은 차례를 받아쓰는 동안 돌게 한다.
 int splitPoint(int total, int concurrency) {
   final c = concurrency < 1 ? 1 : concurrency;
-  if (total <= c) return 0;
+  if (total < 2) return 0;
+  if (total <= c) return total ~/ 2;
   final rounds = (total ~/ 2) ~/ c;
   final h = c * (rounds < 1 ? 1 : rounds);
   return h < total ? h : 0;

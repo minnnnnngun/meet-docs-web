@@ -482,9 +482,11 @@ void main() {
   });
 
   group('긴 회의: 앞부분을 먼저 정리하고 뒷부분만 이어서 정리', () {
-    test('나누는 자리: 한 차례에 끝나면 나누지 않고, 차례 경계에서 나눈다', () {
-      expect(splitPoint(6, 6), 0);
-      expect(splitPoint(3, 6), 0);
+    test('나누는 자리: 한 차례에 끝나면 절반에서, 여러 차례면 차례 경계에서 나눈다', () {
+      expect(splitPoint(1, 6), 0);
+      expect(splitPoint(2, 6), 1);
+      expect(splitPoint(6, 6), 3);
+      expect(splitPoint(3, 6), 1);
       expect(splitPoint(12, 6), 6);
       expect(splitPoint(9, 4), 4);
       expect(splitPoint(16, 4), 8);
@@ -554,13 +556,35 @@ void main() {
       expect((await meeting(id))['status'], 'completed');
     });
 
-    test('조각이 한 차례에 끝나면 나누지 않고 한 번에 정리한다', () async {
+    test('조각이 1개면 나누지 않고 한 번에 정리한다', () async {
       final id = await newMeeting();
       await processor(
-        chunks(transcribeConcurrency),
+        chunks(1),
       ).processAudio(id, Uint8List(1), 'a.mp3', const []);
       expect(ai.analyzeCalls, 1);
       expect(ai.lastFirstPart, isFalse);
+    });
+
+    test('짧은 회의(한 차례)도 조각 절반을 먼저 정리한다', () async {
+      final id = await newMeeting();
+      final gate = _PartsAi();
+      final done = MeetingProcessor(
+        repo,
+        FakePreparer(chunks(4)),
+        gate,
+        retryDelay: Duration.zero,
+      ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+      await pumpEventQueue();
+      gate.finish(0);
+      gate.finish(1);
+      await pumpEventQueue();
+      expect(gate.calls.single.firstPart, isTrue);
+      expect(gate.calls.single.text, 'T0\nT1');
+      gate.finish(2);
+      gate.finish(3);
+      expect(await done, isTrue);
+      expect(gate.calls.last.text, 'T2\nT3');
+      expect(gate.calls.last.earlier, isNotEmpty);
     });
   });
 
