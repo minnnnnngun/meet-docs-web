@@ -1,3 +1,4 @@
+// v8 (2026-12-16): 양식 목록을 앱 색으로 다시 그렸다(어두운 화면에서 글자가 안 보였다).
 // v7 (2026-12-16): 새 파일. 정리가 끝난 회의록의 양식을 바꾼다.
 //   안건 칸이 달라지면 받아 둔 원문으로 다시 정리한다(받아쓰기는 다시 하지 않는다).
 import 'package:flutter/foundation.dart';
@@ -130,36 +131,23 @@ class _TemplatePickDialog extends StatelessWidget {
     subtitle: '안건 칸이 다른 양식을 고르면 받아 둔 원문으로 다시 정리해요.',
     icon: Icons.dashboard_customize_outlined,
     width: 460,
-    content: Material(
-      type: MaterialType.transparency,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final e in options.entries)
-            ListTile(
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final e in options.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _Option(
               key: ValueKey('template-pick-${e.key}'),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              title: Text(
-                e.value,
-                style: TextStyle(
-                  fontWeight: e.key == current
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                ),
-              ),
-              trailing: e.key == current
-                  ? Icon(Icons.check_rounded, color: WorkspaceColors.primary)
-                  : null,
+              label: e.value,
+              selected: e.key == current,
               onTap: () => Navigator.pop<String>(
                 context,
                 e.key == current ? null : e.key,
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     ),
     actions: [
       AppModalButton.secondary(
@@ -167,5 +155,69 @@ class _TemplatePickDialog extends StatelessWidget {
         onPressed: () => Navigator.pop(context),
       ),
     ],
+  );
+}
+
+/// 양식 한 줄. 지금 양식은 초록 테두리와 체크로 보인다.
+class _Option extends StatelessWidget {
+  const _Option({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: selected ? WorkspaceColors.primarySoft : WorkspaceColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(
+        color: selected ? WorkspaceColors.primary : WorkspaceColors.line,
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: WorkspaceColors.ink,
+                ),
+              ),
+            ),
+            if (selected) ...[
+              const SizedBox(width: 8),
+              Text(
+                '지금 양식',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: WorkspaceColors.primary,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.check_rounded,
+                size: 18,
+                color: WorkspaceColors.primary,
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
   );
 }
