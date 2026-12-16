@@ -1,3 +1,4 @@
+// v7 (2026-12-16): 완료 화면에 '양식 바꾸기'(다시 정리) 버튼.
 // v5 (2026-12-16): 정리된 안건 미리보기를 받아쓰는 중(긴 회의의 앞부분)에도 보여 주고, 이 탭에서
 //   처리하지 않아도 회의 문서에 남은 미리보기(previewItems)로 보여 준다.
 // v3 (2026-12-16): AI 정리 중에 Claude가 다 쓴 안건부터 카드로 보여 준다(_AnalysisPreview).
@@ -18,6 +19,7 @@ import '../export/minutes_download.dart';
 import '../model/meeting_model.dart';
 import '../provider/meeting_provider.dart';
 import 'fixed_meeting_minutes.dart';
+import 'template_change_button.dart';
 
 /// 변환 진행 상황과 결과. 상태는 Firestore 회의 문서를 그대로 따른다.
 class ResultScreen extends ConsumerWidget {
@@ -633,6 +635,7 @@ class _Result extends StatelessWidget {
               label: const Text('회의록 보기'),
             ),
             MinutesDownloadButtons(meeting: meeting),
+            TemplateChangeButton(meeting: meeting),
             TextButton(
               onPressed: () => context.go('/'),
               child: const Text('홈으로'),

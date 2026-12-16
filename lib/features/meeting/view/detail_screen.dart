@@ -1,3 +1,4 @@
+// v7 (2026-12-16): 정리가 끝난 회의록에서 양식을 바꿀 수 있다(TemplateChangeButton).
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import '../export/hwp_filler.dart';
 import '../export/minutes_download.dart';
 import '../export/minutes_exporter.dart';
 import 'fixed_meeting_minutes.dart';
+import 'template_change_button.dart';
 
 part 'detail_incomplete_notice.dart';
 part 'detail_save_section.dart';
@@ -100,6 +102,8 @@ class DetailScreen extends ConsumerWidget {
                         onPressed: () => context.go('/edit/$meetingId'),
                         child: const Text('회의록 내용 수정'),
                       ),
+                    if (meeting.status == MeetingStatus.completed)
+                      TemplateChangeButton(meeting: meeting),
                     OutlinedButton.icon(
                       onPressed: () => context.push('/transcript/$meetingId'),
                       icon: const Icon(Icons.article_outlined, size: 18),

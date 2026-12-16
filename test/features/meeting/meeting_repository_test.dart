@@ -320,4 +320,29 @@ void main() {
   test('watchAllWithAgenda: 회의가 없으면 빈 목록', () async {
     expect(await repo.watchAllWithAgenda().first, isEmpty);
   });
+
+  test('applyTemplate: 양식과 안건 칸을 바꾸고, 빈 칸만 양식 값으로 채운다', () async {
+    final id = await repo.create(
+      title: '주간 회의',
+      audioFileName: 'a.mp3',
+      sectionTitles: const [],
+      host: '이미 적은 진행자',
+    );
+    final before = Meeting.fromFirestore(await db.doc('meetings/$id').get());
+    await repo.applyTemplate(
+      before,
+      templateId: 't1',
+      sectionTitles: const ['진행 상황'],
+      participants: const ['홍길동', ' '],
+      place: '3층',
+      host: '양식 진행자',
+    );
+    final d = (await db.doc('meetings/$id').get()).data()!;
+    expect(d['templateId'], 't1');
+    expect(d['sectionTitles'], ['진행 상황']);
+    expect(d['participants'], '홍길동');
+    expect(d['place'], '3층');
+    expect(d['host'], '이미 적은 진행자');
+    expect(d.containsKey('recorder'), isFalse);
+  });
 }

@@ -1,3 +1,4 @@
+// v7 (2026-12-16): applyTemplate — 정리한 뒤 양식을 바꾼다.
 // v5 (2026-12-16): 정리 중 미리보기(previewItems·previewDrafting)를 저장하고, 정리가 끝나거나
 //   실패하면 지운다(savePreview).
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -154,6 +155,35 @@ class MeetingRepository {
     'status': MeetingStatus.analyzing.name,
     ..._touch,
   });
+
+  /// 정리한 뒤 양식을 바꾼다. 장소·진행자·기록자·참석자는 비어 있을 때만 양식 값으로 채운다.
+  Future<void> applyTemplate(
+    Meeting meeting, {
+    required String? templateId,
+    required List<String> sectionTitles,
+    List<String> participants = const [],
+    String? place,
+    String? host,
+    String? recorder,
+  }) {
+    String? fill(String? now, String? value) =>
+        (now ?? '').trim().isEmpty && (value ?? '').trim().isNotEmpty
+        ? value!.trim()
+        : null;
+    final names = participants
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .join(', ');
+    return _meetings.doc(meeting.id).update({
+      'templateId': templateId,
+      'sectionTitles': sectionTitles,
+      'participants': ?fill(meeting.participants, names),
+      'place': ?fill(meeting.place, place),
+      'host': ?fill(meeting.host, host),
+      'recorder': ?fill(meeting.recorder, recorder),
+      ..._touch,
+    });
+  }
 
   Future<void> setAnalyzing(String id) => _meetings.doc(id).update({
     'status': MeetingStatus.analyzing.name,

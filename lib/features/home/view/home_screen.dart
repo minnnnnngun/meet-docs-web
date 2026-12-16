@@ -1,6 +1,9 @@
+// v7 (2026-12-16): 정리 양식을 기억하고(다음 회의도 그 양식), 정리 뒤 회의록에서 바꿀 수 있다고 안내한다.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/storage/pref_store.dart';
+import '../../template/model/template_choice.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../recording/recording_dialog.dart';
@@ -408,8 +411,15 @@ class _UploadWorkspace extends ConsumerStatefulWidget {
 }
 
 class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
-  // '' = 기본 양식
-  late String _templateId = widget.initialTemplateId ?? '';
+  // '' = 기본 양식. 고른 양식은 기억해 두고 다음 회의도 그 양식으로 정리한다.
+  late String _templateId =
+      widget.initialTemplateId ?? readPref(defaultTemplatePrefKey) ?? '';
+
+  void _choose(String id) {
+    setState(() => _templateId = id);
+    writePref(defaultTemplatePrefKey, id);
+  }
+
   bool _busy = false;
   String _status = '';
 
@@ -543,27 +553,15 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
   Widget build(BuildContext context) {
     final templates = ref.watch(templatesProvider);
     final templateList = templates.valueOrNull ?? const <Template>[];
-    final options = {
-      '': defaultMeetingTemplateName,
-      berserkerTemplateId: berserkerTemplateName,
-      for (final template in templateList) template.id: template.name,
-    };
-    final selectedName = options[_templateId];
-    // HWP 양식(내장 버서커·올린 양식)은 안건을 자유롭게 정리하고 알림만 따로 모은다.
-    final selectedSections = _templateId == berserkerTemplateId
-        ? const [berserkerFormMarker]
-        : [
-            for (final t in templateList)
-              if (t.id == _templateId)
-                if (t.hasHwpForm && t.agendaItems.isEmpty)
-                  berserkerFormMarker
-                else
-                  ...t.agendaItems,
-          ];
-    final selectedParticipants = [
-      for (final t in templateList)
-        if (t.id == _templateId) ...t.participants,
-    ];
+    final options = templateOptions(templateList);
+    // 기억해 둔 양식이 지워졌으면 기본 양식으로 정리한다.
+    if (templates.hasValue && !options.containsKey(_templateId)) {
+      _templateId = '';
+    }
+    final choice = templateChoice(_templateId, templateList);
+    final selectedName = choice?.name;
+    final selectedSections = choice?.sections ?? const <String>[];
+    final selectedParticipants = choice?.participants ?? const <String>[];
     final disabled = _busy || selectedName == null;
 
     _bindDrop(ref.watch(fileDropProvider));
@@ -602,7 +600,7 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
         for (final entry in options.entries)
           MenuItemButton(
             key: ValueKey('template-menu-${entry.key}'),
-            onPressed: () => setState(() => _templateId = entry.key),
+            onPressed: () => _choose(entry.key),
             style: ButtonStyle(
               minimumSize: const WidgetStatePropertyAll(Size(240, 44)),
               padding: const WidgetStatePropertyAll(
@@ -740,7 +738,10 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
                   runSpacing: 10,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text('양식', style: TextStyle(color: WorkspaceColors.muted)),
+                    Text(
+                      '정리 양식',
+                      style: TextStyle(color: WorkspaceColors.muted),
+                    ),
                     picker,
                     FilledButton(
                       onPressed: disabled
@@ -771,6 +772,15 @@ class _UploadWorkspaceState extends ConsumerState<_UploadWorkspace> {
                       label: const Text('지금 녹음하기'),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '정리가 끝난 뒤 회의록에서 다른 양식으로 바꿀 수 있어요. 고른 양식은 다음 회의에도 그대로 써요.',
+                  key: const ValueKey('template-later-hint'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: WorkspaceColors.muted,
+                  ),
                 ),
                 if (templates.hasError ||
                     selectedName == null && !templates.isLoading)
