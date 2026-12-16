@@ -90,6 +90,15 @@ String analyzePrompt(
     ..writeln('speakerPoints(화자별 주요 발언 목록), decision(결론, 없으면 null),')
     ..writeln('actionItems(앞으로 할 일 목록).')
     ..writeln('agenda에는 주제 이름만 쓰고 "안건 1:", "1." 같은 번호 머리말은 붙이지 마세요.')
+    ..writeln()
+    ..writeln('할 일·한 일 규칙 (반드시 지키세요):')
+    ..writeln('- 앞으로 할 일은 actionItems에만 넣으세요.')
+    ..writeln(
+      '- content, discussions, speakerPoints, decision에는 "할 일:", "한 일:", "해야 할 일", "완료한 일" 같은 목록이나 문장을 쓰지 마세요.',
+    )
+    ..writeln(
+      '- 이미 끝낸 일(한 일)은 따로 정리하지 마세요. 논의에 꼭 필요하면 논의 내용 안에서 한 문장으로만 언급하세요.',
+    )
     ..writeln('원문에 없는 내용은 지어내지 마세요.')
     ..writeln()
     ..writeln('원문:')

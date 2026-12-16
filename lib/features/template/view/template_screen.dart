@@ -664,12 +664,18 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           agendaItems: sections,
           participants: participants,
           markdown: markdown,
+          place: _placeController.text,
+          host: _hostController.text,
+          recorder: _recorderController.text,
         );
       } else {
         await repo.create(
           name: fixedTemplateName(participants),
           agendaItems: const [],
           participants: participants,
+          place: _placeController.text,
+          host: _hostController.text,
+          recorder: _recorderController.text,
         );
       }
       if (mounted) {
@@ -686,6 +692,40 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       if (mounted) setState(() => _isSaving = false);
     }
   }
+
+  /// 장소·진행자·기록자: 녹음으로 알 수 없어 템플릿에서 미리 정해 둔다(모든 양식).
+  List<Widget> _roleFields() => [
+    const SizedBox(height: 18),
+    const AppModalLabel('회의록에 늘 들어갈 칸 (선택)'),
+    const SizedBox(height: 4),
+    Text(
+      '녹음으로는 알 수 없는 칸이에요. 정해 두면 이 템플릿으로 만든 회의에 미리 채워지고, '
+      'HWP로 받을 때 바꿀 수 있어요.',
+      style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
+    ),
+    const SizedBox(height: 8),
+    Row(
+      children: [
+        for (final (i, (label, controller, hint)) in [
+          ('장소', _placeController, '예: 3층 회의실'),
+          ('진행자', _hostController, '예: 홍길동'),
+          ('기록자', _recorderController, '예: 김철수'),
+        ].indexed) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: ValueKey('template-role-$label'),
+              controller: controller,
+              style: const TextStyle(fontSize: 14),
+              decoration: appModalField(
+                hintText: hint,
+              ).copyWith(labelText: label),
+            ),
+          ),
+        ],
+      ],
+    ),
+  ];
 
   List<Widget> _hwpForm() => [
     const AppModalLabel('한글 양식 파일'),
@@ -734,36 +774,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       style: const TextStyle(fontSize: 14),
       decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
     ),
-    const SizedBox(height: 18),
-    const AppModalLabel('회의록에 늘 들어갈 칸 (선택)'),
-    const SizedBox(height: 4),
-    Text(
-      '녹음으로는 알 수 없는 칸이에요. 정해 두면 이 템플릿 회의록에 미리 채워지고, '
-      'HWP로 받을 때 바꿀 수 있어요.',
-      style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
-    ),
-    const SizedBox(height: 8),
-    Row(
-      children: [
-        for (final (i, (label, controller, hint)) in [
-          ('장소', _placeController, '예: 3층 회의실'),
-          ('진행자', _hostController, '예: 홍길동'),
-          ('기록자', _recorderController, '예: 김철수'),
-        ].indexed) ...[
-          if (i > 0) const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              key: ValueKey('hwp-template-$label'),
-              controller: controller,
-              style: const TextStyle(fontSize: 14),
-              decoration: appModalField(
-                hintText: hint,
-              ).copyWith(labelText: label),
-            ),
-          ),
-        ],
-      ],
-    ),
+    ..._roleFields(),
     if (_hwpFields.isNotEmpty) ...[
       const SizedBox(height: 18),
       const AppModalLabel('칸마다 채울 내용'),
@@ -875,6 +886,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
               style: const TextStyle(fontSize: 14),
               decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
             ),
+            ..._roleFields(),
             const SizedBox(height: 18),
             const AppModalLabel('회의록 양식 (마크다운)'),
             const SizedBox(height: 8),
@@ -939,6 +951,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
               decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
               onSubmitted: (_) => _isSaving ? null : _save(),
             ),
+            ..._roleFields(),
             const SizedBox(height: 18),
             const AppModalLabel('회의록 양식 (고정)'),
             const SizedBox(height: 8),

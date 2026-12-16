@@ -49,17 +49,30 @@ export default {
       },
 
       async analyze(prompt) {
-        const message = await client.beta.messages
-          .stream({
-            model: env.CLAUDE_MODEL,
-            max_tokens: 32000,
-            betas: ["server-side-fallback-2026-07-01"],
-            fallbacks: "default",
-            output_config: { effort: "medium" },
-            system: SYSTEM,
-            messages: [{ role: "user", content: prompt }],
-          })
-          .finalMessage();
+        const run = (fast: boolean) =>
+          client.beta.messages
+            .stream(
+              {
+                model: env.CLAUDE_MODEL,
+                max_tokens: 32000,
+                betas: ["server-side-fallback-2026-07-01"],
+                fallbacks: "default",
+                output_config: { effort: "medium" },
+                ...(fast ? { speed: "fast" as const } : {}),
+                system: SYSTEM,
+                messages: [{ role: "user", content: prompt }],
+              },
+              // 빠른 모드는 한도(429)에 걸리면 기다리지 않고 바로 일반 속도로 다시 한다.
+              fast ? { maxRetries: 0 } : undefined,
+            )
+            .finalMessage();
+        // 빠른 모드(같은 모델, 출력 속도만 빠름)로 먼저 하고, 실패하면 일반 속도로 한 번 더.
+        let message;
+        try {
+          message = await run(true);
+        } catch {
+          message = await run(false);
+        }
         if (message.stop_reason === "refusal") throw new Error("refused");
         if (message.stop_reason === "max_tokens") throw new Error("truncated");
         const text = message.content

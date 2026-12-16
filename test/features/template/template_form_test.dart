@@ -36,9 +36,12 @@ void main() {
     expect(fixedTemplateName(['홍길동', '김철수', '이영희']), '회의록 · 홍길동 외 2명');
   });
 
-  testWidgets('입력칸은 참석자 하나뿐이고 양식은 고정으로 보여 준다', (tester) async {
+  testWidgets('입력칸은 참석자와 장소·진행자·기록자이고 양식은 고정으로 보여 준다', (tester) async {
     await pumpForm(tester);
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(4));
+    for (final label in ['장소', '진행자', '기록자']) {
+      expect(find.byKey(ValueKey('template-role-$label')), findsOneWidget);
+    }
     expect(find.text('섹션 추가'), findsNothing);
     // 고정 양식은 수정할 수 없는 미리보기로 보인다.
     expect(find.byType(MinutesLayoutPreview), findsOneWidget);
@@ -53,9 +56,17 @@ void main() {
     expect((await db.collection('templates').get()).docs, isEmpty);
   });
 
-  testWidgets('참석자만 입력해 고정 양식 템플릿을 저장한다', (tester) async {
+  testWidgets('참석자와 장소·진행자·기록자를 입력해 고정 양식 템플릿을 저장한다', (tester) async {
     await pumpForm(tester);
-    await tester.enterText(find.byType(TextField), '홍길동, 김철수 , ');
+    await tester.enterText(find.byType(TextField).first, '홍길동, 김철수 , ');
+    await tester.enterText(
+      find.byKey(const ValueKey('template-role-장소')),
+      '3층 회의실',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('template-role-진행자')),
+      '홍길동',
+    );
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
 
@@ -65,7 +76,9 @@ void main() {
     expect(d['name'], '회의록 · 홍길동 외 1명');
     expect(d['participants'], ['홍길동', '김철수']);
     expect(d['agendaItems'], isEmpty);
-    expect(Template.fromFirestore(docs.single).agendaItems, isEmpty);
+    final t = Template.fromFirestore(docs.single);
+    expect(t.agendaItems, isEmpty);
+    expect((t.place, t.host, t.recorder), ('3층 회의실', '홍길동', null));
   });
 
   testWidgets('마크다운으로 양식을 직접 만들면 ## 제목이 칸으로 저장된다', (tester) async {
@@ -120,7 +133,7 @@ void main() {
     expect(find.text('HWP 파일 선택'), findsOneWidget);
     // 녹음으로 알 수 없는 칸을 템플릿에서 미리 정할 수 있다.
     for (final label in ['장소', '진행자', '기록자']) {
-      expect(find.byKey(ValueKey('hwp-template-$label')), findsOneWidget);
+      expect(find.byKey(ValueKey('template-role-$label')), findsOneWidget);
     }
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();

@@ -55,4 +55,15 @@ void main() {
     final items = parseAgenda('[{"agenda": "안건 2: 다음 방문 일정"}]');
     expect(items.single.agenda, '다음 방문 일정');
   });
+
+  test('본문에 섞인 할 일·한 일 줄은 빼고, 할 일은 할 일 목록으로 옮긴다', () {
+    final items = parseAgenda(r'''
+[{"agenda":"배포","content":"배포 일정 논의\n할 일: 서버 점검","discussions":["금요일 배포","- 한 일: 디자인 수정","한 일주일 정도 걸린다"],"speakerPoints":["민수: 테스트 필요"],"decision":"금요일 배포","actionItems":["서버 점검","QA 요청"]}]
+''');
+    final a = items.single;
+    expect(a.content, '배포 일정 논의');
+    expect(a.discussions, ['금요일 배포', '한 일주일 정도 걸린다']);
+    expect(a.actionItems, ['서버 점검', 'QA 요청']);
+    expect(a.completedItems, isEmpty);
+  });
 }
