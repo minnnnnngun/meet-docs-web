@@ -1,3 +1,5 @@
+// v5 (2026-12-16): 정리 중 미리보기(previewItems·previewDrafting)를 저장하고, 정리가 끝나거나
+//   실패하면 지운다(savePreview).
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/firebase/combine_latest.dart';
@@ -156,6 +158,7 @@ class MeetingRepository {
   Future<void> setAnalyzing(String id) => _meetings.doc(id).update({
     'status': MeetingStatus.analyzing.name,
     'error': FieldValue.delete(),
+    ..._noPreview,
     ..._touch,
   });
 
@@ -177,6 +180,7 @@ class MeetingRepository {
     batch.update(_meetings.doc(id), {
       'status': MeetingStatus.completed.name,
       'error': FieldValue.delete(),
+      ..._noPreview,
       'timings.analyzeSec': ?analyzeSec,
       'processing.analyzer': ?analyzer,
       ..._touch,
@@ -207,10 +211,31 @@ class MeetingRepository {
     await batch.commit();
   }
 
+  /// 정리 중 미리보기를 지우는 값.
+  static final _noPreview = {
+    'previewItems': FieldValue.delete(),
+    'previewDrafting': FieldValue.delete(),
+  };
+
+  /// 정리 중에 지금까지 정리된 안건(제목·요약·결론)을 남긴다 — 다른 탭·기기에서도 보이게.
+  Future<void> savePreview(
+    String id,
+    List<AgendaItem> items,
+    String? drafting,
+  ) => _meetings.doc(id).update({
+    'previewItems': [
+      for (final i in items.take(20))
+        {'agenda': i.agenda, 'content': ?i.content, 'decision': ?i.decision},
+    ],
+    'previewDrafting': drafting ?? FieldValue.delete(),
+    ..._touch,
+  });
+
   Future<void> markFailed(String id, String message) =>
       _meetings.doc(id).update({
         'status': MeetingStatus.failed.name,
         'error': message,
+        ..._noPreview,
         ..._touch,
       });
 

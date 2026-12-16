@@ -1,3 +1,4 @@
+// v5 (2026-12-16): 다른 탭이 남긴 미리보기(회의 문서)를 보여 주는 테스트를 더했다.
 // v3 (2026-12-16): Claude가 쓴 안건을 처리 화면에 나오는 대로 보여 주는 테스트를 더했다.
 import 'dart:async';
 
@@ -18,8 +19,12 @@ Meeting _meeting(
   String? error,
   String? rawText,
   Duration age = Duration.zero,
+  List<AgendaItem> previewItems = const [],
+  String? previewDrafting,
 }) => Meeting(
   rawText: rawText,
+  previewItems: previewItems,
+  previewDrafting: previewDrafting,
   id: 'm1',
   title: '주간 회의',
   status: status,
@@ -220,5 +225,25 @@ void main() {
     expect(find.text('배포 일정'), findsOneWidget);
     expect(find.text('금요일에 배포한다'), findsOneWidget);
     expect(find.text('디자인 정리 중'), findsOneWidget);
+  });
+
+  testWidgets('이 탭에서 처리하지 않아도 회의 문서에 남은 미리보기를 보여 준다', (tester) async {
+    await _pump(
+      tester,
+      _meeting(
+        MeetingStatus.transcribing,
+        progress: (done: 6, total: 12),
+        previewItems: [AgendaItem(agenda: '예산', order: 0, content: '요약')],
+        previewDrafting: '일정',
+      ),
+    );
+    expect(find.text('지금까지 정리된 안건'), findsOneWidget);
+    expect(find.text('예산'), findsOneWidget);
+    expect(find.textContaining('일정'), findsWidgets);
+  });
+
+  testWidgets('미리보기가 없으면 안건 칸을 보여 주지 않는다', (tester) async {
+    await _pump(tester, _meeting(MeetingStatus.analyzing));
+    expect(find.text('지금까지 정리된 안건'), findsNothing);
   });
 }

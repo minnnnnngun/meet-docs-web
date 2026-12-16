@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
 import 'package:meet_docs_web/features/processing/ai/ai_client.dart';
 import 'package:meet_docs_web/features/processing/ai/claude_analysis.dart';
 import 'package:meet_docs_web/features/processing/audio/audio_preparer.dart';
@@ -26,6 +27,8 @@ class _Gemini implements AiClient {
     List<String> terms = const [],
     void Function(String text)? onPartial,
     void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
   }) async {
     analyzeCalls++;
     return 'gemini-json';

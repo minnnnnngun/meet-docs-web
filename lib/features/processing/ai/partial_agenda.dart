@@ -1,6 +1,8 @@
 // v3 (2026-12-16): 새 파일. 아직 다 오지 않은 정리 결과(JSON 배열 앞부분)에서
 //   완성된 안건 객체를 하나씩 떼어내, 처리 화면에 먼저 보여 준다.
+// v5 (2026-12-16): 앞부분·뒷부분 정리 글을 이어 붙여 보여 줄 때 같은 제목 안건은 하나로 합친다.
 import '../../meeting/model/meeting_model.dart';
+import 'agenda_merge.dart';
 import 'agenda_parser.dart';
 
 /// 아직 다 오지 않은 정리 결과(JSON 배열 앞부분)에서 지금까지 볼 수 있는 것.
@@ -42,7 +44,7 @@ PartialAgenda readPartialAgenda(String text) {
   var finished = const <AgendaItem>[];
   if (objects.isNotEmpty) {
     try {
-      finished = parseAgenda('[${objects.join(',')}]');
+      finished = combineSameTitles(parseAgenda('[${objects.join(',')}]'));
     } catch (_) {}
   }
   String? drafting;

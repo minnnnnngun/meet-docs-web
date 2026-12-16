@@ -3,6 +3,9 @@
 //   길이와 개수 상한(agendaLimits)을 지시에 넣었다.
 // v4 (2026-12-16): 발언자별 정리(speakerPoints)를 만들지 않게 했다. 지시에서 필드를 빼고,
 //   "이름: 발언" 형식 목록도 쓰지 말라고 한다(결과 읽기에서도 버린다).
+// v5 (2026-12-16): 긴 회의는 앞부분을 받아쓰는 대로 먼저 정리하고 뒷부분만 이어서 정리한다.
+//   앞부분([firstPart])·뒷부분([earlier]) 지시를 더했다. 제목 고르는 규칙은 analysisTitles로 뺐다.
+import '../../meeting/model/meeting_model.dart';
 import '../../template/model/template_model.dart';
 
 /// 안건 하나에 쓰는 목록 개수 상한(정리 지시와 결과 읽기에 함께 쓴다).
@@ -39,25 +42,28 @@ String transcribePrompt({String? previousTail, List<String> terms = const []}) {
   return buf.toString();
 }
 
+/// 템플릿이 정한 안건 제목(비면 기본 양식).
+List<String> analysisTitles(List<String> sectionTitles) => sectionTitles
+    .map((t) => t.trim())
+    .where(
+      (t) =>
+          t.isNotEmpty && t != '기타' && t != '회의 안건' && t != berserkerFormMarker,
+    )
+    .toList();
+
 /// 안건 정리 지시. [sectionTitles]가 비면 기본 양식을 쓴다.
 /// [participants]가 있으면 화자 번호 대신 실제 이름으로 정리하게 한다.
+/// 긴 회의를 둘로 나눠 정리할 때: 앞부분은 [firstPart], 뒷부분은 앞부분 결과를 [earlier]로 준다.
 String analyzePrompt(
   String rawText,
   List<String> sectionTitles, {
   List<String> participants = const [],
   List<String> terms = const [],
+  bool firstPart = false,
+  List<AgendaItem> earlier = const [],
 }) {
   final berserker = sectionTitles.contains(berserkerFormMarker);
-  final titles = sectionTitles
-      .map((t) => t.trim())
-      .where(
-        (t) =>
-            t.isNotEmpty &&
-            t != '기타' &&
-            t != '회의 안건' &&
-            t != berserkerFormMarker,
-      )
-      .toList();
+  final titles = analysisTitles(sectionTitles);
   final buf = StringBuffer()
     ..writeln('아래 회의 원문을 회의록 안건으로 정리해 JSON 배열로만 답하세요.')
     ..writeln();
@@ -118,7 +124,30 @@ String analyzePrompt(
     ..writeln(
       '- 이미 끝낸 일(한 일)은 따로 정리하지 마세요. 논의에 꼭 필요하면 논의 내용 안에서 한 문장으로만 언급하세요.',
     )
-    ..writeln('원문에 없는 내용은 지어내지 마세요.')
+    ..writeln('원문에 없는 내용은 지어내지 마세요.');
+  if (firstPart) {
+    buf
+      ..writeln()
+      ..writeln('이 원문은 회의의 앞부분입니다. 뒷부분은 따로 정리해 합칩니다.')
+      ..writeln('- 앞부분에 나온 내용만 정리하세요. 뒷부분을 짐작해 쓰지 마세요.');
+  } else if (earlier.isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('이 원문은 회의의 뒷부분입니다. 앞부분은 이미 아래처럼 정리했습니다(참고용):')
+      ..writeln('"""');
+    for (final e in earlier) {
+      final summary = e.content?.trim() ?? '';
+      buf.writeln('- ${e.agenda}${summary.isEmpty ? '' : ': $summary'}');
+    }
+    buf
+      ..writeln('"""')
+      ..writeln('- 뒷부분에 나온 내용만 정리하세요. 앞부분 정리를 다시 쓰지 마세요.')
+      ..writeln(
+        '- 앞부분과 같은 주제가 이어지면 agenda를 앞부분 제목과 글자 그대로 똑같이 쓰고, 뒷부분에서 새로 나온 내용만 쓰세요.',
+      )
+      ..writeln('- 뒷부분에 다시 나오지 않은 앞부분 주제는 쓰지 마세요.');
+  }
+  buf
     ..writeln()
     ..writeln('원문:')
     ..writeln('"""')

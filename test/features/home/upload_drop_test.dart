@@ -1,3 +1,4 @@
+// v5 (2026-12-16): 쓰지 않는 import를 지웠다.
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -7,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meet_docs_web/core/theme/workspace_theme.dart';
 import 'package:meet_docs_web/core/utils/file_drop.dart';
-import 'package:meet_docs_web/core/utils/picked_file.dart';
 import 'package:meet_docs_web/features/auth/provider/auth_provider.dart';
 import 'package:meet_docs_web/features/home/view/home_screen.dart';
 import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';

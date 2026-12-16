@@ -1,3 +1,4 @@
+// v5 (2026-12-16): markdown 저장을 null-aware 표기('markdown': ?markdown)로 바꿨다(동작 같음).
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -45,7 +46,7 @@ class TemplateRepository {
       'description': description,
       'agendaItems': agendaItems,
       'participants': participants,
-      if (markdown != null) 'markdown': markdown,
+      'markdown': ?markdown,
       'place': ?orNull(place),
       'host': ?orNull(host),
       'recorder': ?orNull(recorder),

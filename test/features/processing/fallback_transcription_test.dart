@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
 import 'package:meet_docs_web/features/processing/ai/ai_client.dart';
 import 'package:meet_docs_web/features/processing/ai/errors.dart';
 import 'package:meet_docs_web/features/processing/ai/fallback_transcription.dart';
@@ -28,6 +29,8 @@ class _General implements AiClient {
     List<String> terms = const [],
     void Function(String text)? onPartial,
     void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
   }) async => 'json:$rawText';
 }
 

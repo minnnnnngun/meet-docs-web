@@ -260,6 +260,10 @@ describe('게스트(팀원 아님) 공간', () => {
     await assertSucceeds(updateDoc(m, { hwpExtra: { '비고': '메모' } }));
     const many = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`k${i}`, 'v']));
     await assertFails(updateDoc(m, { hwpExtra: many }));
+    const preview = Array(20).fill({ agenda: '예산', content: '요약' });
+    await assertSucceeds(updateDoc(m, { previewItems: preview, previewDrafting: '일정' }));
+    await assertFails(updateDoc(m, { previewItems: [...preview, { agenda: 'x' }] }));
+    await assertFails(updateDoc(m, { previewDrafting: 'x'.repeat(301) }));
     const a = doc(db, `users/u3/meetings/${id}/agendaItems/a`);
     await assertSucceeds(setDoc(a, { agenda: '예산', content: '내용' }));
     await assertFails(setDoc(a, { agenda: 'x'.repeat(301) }));

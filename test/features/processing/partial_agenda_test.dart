@@ -24,4 +24,11 @@ void main() {
     expect(p.finished, isEmpty);
     expect(p.drafting, isNull);
   });
+
+  test('앞부분·뒷부분 글을 이어 붙이면 같은 제목 안건은 하나로 보여 준다', () {
+    final p = readPartialAgenda(
+      '[{"agenda": "예산", "content": "앞"}]\n[{"agenda": "예산", "content": "뒤"},',
+    );
+    expect(p.finished.single.content, '앞 뒤');
+  });
 }

@@ -2,6 +2,7 @@
 //   조각을 Opus로 압축해 보내다가 AI가 그 형식을 못 읽으면 WAV로 다시 보낸다.
 // v3 (2026-12-16): 동시 받아쓰기 수를 --dart-define=TRANSCRIBE_CONCURRENCY로 바꿀 수 있게 했다(기본 4).
 //   PreparedAudio가 조각마다 Future를 갖게 해, 압축이 끝난 조각부터 바로 받아쓰게 했다.
+// v5 (2026-12-16): 동시 받아쓰기 기본값을 4에서 6으로 올렸다(받아쓰기 시간 단축).
 import 'dart:typed_data';
 
 import 'chunk_plan.dart';
@@ -13,11 +14,11 @@ const inlineLimitBytes = 14 * 1024 * 1024;
 /// 원본 그대로 한 번에 보내는 최대 길이(초). 이보다 길면 나눠서 동시에 받아쓰는 게 빠르다.
 const inlineMaxDurationSec = minChunkSeconds * 2;
 
-/// 동시에 받아쓰는 조각 수. 무료 등급 분당 한도에 덜 걸리도록 기본 4개.
+/// 동시에 받아쓰는 조각 수(기본 6개). 분당 한도에 걸리면 1분 뒤 한 번 더 시도한다.
 /// 빌드할 때 --dart-define=TRANSCRIBE_CONCURRENCY=6 처럼 바꿀 수 있다(1 미만이면 1).
 const _concurrencySetting = int.fromEnvironment(
   'TRANSCRIBE_CONCURRENCY',
-  defaultValue: 4,
+  defaultValue: 6,
 );
 const transcribeConcurrency = _concurrencySetting < 1 ? 1 : _concurrencySetting;
 

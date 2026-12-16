@@ -1,18 +1,46 @@
+// v5 (2026-12-16): 실패·중단된 회의에 바로 다시 처리하는 버튼을 둔다(이 브라우저에 남은
+//   음성으로 다시 처리, 받아쓴 원문으로 다시 정리).
 part of 'detail_screen.dart';
 
-class _IncompleteNotice extends StatelessWidget {
+class _IncompleteNotice extends ConsumerWidget {
   final Meeting meeting;
   final bool stalled;
   const _IncompleteNotice({required this.meeting, required this.stalled});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canRetry = stalled || meeting.status == MeetingStatus.failed;
+    final cached =
+        canRetry &&
+        ref.watch(hasCachedAudioProvider(meeting.id)).valueOrNull == true;
+    final hasRawText = canRetry && meeting.rawText?.trim().isNotEmpty == true;
+    void retryAudio() {
+      ref.read(processingProvider.notifier).retryWithCachedAudio(meeting);
+      context.push('/result/${meeting.id}');
+    }
+
+    void retryAnalyze() {
+      ref
+          .read(processingProvider.notifier)
+          .reanalyze(
+            meeting.id,
+            meeting.rawText!,
+            meeting.sectionTitles,
+            participants: meeting.participantList,
+          );
+      context.push('/result/${meeting.id}');
+    }
+
     final (icon, iconColor, title, desc, actionLabel) = stalled
         ? (
             Icons.pause_circle_outline,
             WorkspaceColors.muted,
             '처리가 중단되었어요',
-            '처리가 중단되었습니다. 음성 파일을 다시 올려 주세요.',
+            cached
+                ? '처리가 중단되었습니다. 이 브라우저에 남아 있는 음성으로 다시 처리할 수 있어요.'
+                : hasRawText
+                ? '처리가 중단되었습니다. 받아쓴 원문으로 다시 정리할 수 있어요.'
+                : '처리가 중단되었습니다. 음성 파일을 다시 올려 주세요.',
             '다른 파일 선택',
           )
         : meeting.status == MeetingStatus.failed
@@ -56,15 +84,33 @@ class _IncompleteNotice extends StatelessWidget {
             style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
           ),
           const SizedBox(height: 20),
-          OutlinedButton(
-            onPressed: () => stalled
-                ? context.go('/')
-                : context.push('/result/${meeting.id}'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: WorkspaceColors.primary,
-              side: BorderSide(color: WorkspaceColors.line),
-            ),
-            child: Text(actionLabel),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              if (cached)
+                FilledButton.icon(
+                  onPressed: retryAudio,
+                  icon: const Icon(Icons.replay),
+                  label: const Text('음성으로 다시 처리'),
+                ),
+              if (hasRawText)
+                FilledButton.tonal(
+                  onPressed: retryAnalyze,
+                  child: const Text('원문으로 다시 정리'),
+                ),
+              OutlinedButton(
+                onPressed: () => stalled
+                    ? context.go('/')
+                    : context.push('/result/${meeting.id}'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: WorkspaceColors.primary,
+                  side: BorderSide(color: WorkspaceColors.line),
+                ),
+                child: Text(actionLabel),
+              ),
+            ],
           ),
         ],
       ),

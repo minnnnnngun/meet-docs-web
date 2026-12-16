@@ -1,3 +1,5 @@
+// v5 (2026-12-16): 정리 중 미리보기(previewItems·previewDrafting)를 읽는다 — 처리하는 탭이
+//   아니어도(다른 탭·기기) 정리된 안건이 먼저 보이게.
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'task_lines.dart';
@@ -39,6 +41,12 @@ class Meeting {
   /// 처리 방식: audio(opus | wav | original, 여럿이면 +로 이음), analyzer(claude-fast | claude | gemini).
   final Map<String, String> processing;
 
+  /// 정리 중에 지금까지 정리된 안건(제목·요약·결론만). 정리가 끝나면 지운다.
+  final List<AgendaItem> previewItems;
+
+  /// 정리 중에 지금 쓰고 있는 안건 제목.
+  final String? previewDrafting;
+
   /// 참석자 이름 목록(쉼표로 저장된 [participants]를 나눈 것).
   List<String> get participantList => (participants ?? '')
       .split(',')
@@ -68,6 +76,8 @@ class Meeting {
     this.hwpExtra = const {},
     this.timings = const {},
     this.processing = const {},
+    this.previewItems = const [],
+    this.previewDrafting,
     this.updatedAt,
     this.agendaItems = const [],
   });
@@ -111,6 +121,18 @@ class Meeting {
           for (final e in m.entries)
             if (e.value is String) e.key: e.value as String,
       },
+      previewItems: [
+        if (d['previewItems'] case final List<dynamic> list)
+          for (final (i, m) in list.indexed)
+            if (m is Map)
+              AgendaItem(
+                agenda: m['agenda']?.toString() ?? '',
+                order: i,
+                content: m['content'] as String?,
+                decision: m['decision'] as String?,
+              ),
+      ],
+      previewDrafting: d['previewDrafting'] as String?,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       // 필드는 있는데 비어 있으면 서버 시각을 기다리는 중(방금 쓴 것) — 지금으로 본다.
       updatedAt:

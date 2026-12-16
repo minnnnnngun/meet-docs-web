@@ -1,6 +1,8 @@
+// v5 (2026-12-16): 앞부분·뒷부분 정리 정보(firstPart, earlier)를 지시에 넘긴다.
 // v4 (2026-12-16): 스키마에서 speakerPoints(발언자별 정리)를 뺐다.
 // v3 (2026-12-16): 정리 결과 스키마의 목록 필드에 개수 상한을 두었다.
 import 'package:firebase_ai/firebase_ai.dart';
+import '../../meeting/model/meeting_model.dart';
 
 import '../audio/audio_preparer.dart';
 import 'ai_client.dart';
@@ -91,26 +93,23 @@ class FirebaseAiClient implements AiClient {
     List<String> terms = const [],
     void Function(String text)? onPartial,
     void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
   }) {
     onEngine?.call('gemini');
-    return _analyzeCall(rawText, sectionTitles, participants, terms);
-  }
-
-  Future<String> _analyzeCall(
-    String rawText,
-    List<String> sectionTitles,
-    List<String> participants,
-    List<String> terms,
-  ) => _call(_analyzer, [
-    Content.text(
-      analyzePrompt(
-        rawText,
-        sectionTitles,
-        participants: participants,
-        terms: terms,
+    return _call(_analyzer, [
+      Content.text(
+        analyzePrompt(
+          rawText,
+          sectionTitles,
+          participants: participants,
+          terms: terms,
+          firstPart: firstPart,
+          earlier: earlier,
+        ),
       ),
-    ),
-  ]);
+    ]);
+  }
 
   Future<String> _call(GenerativeModel model, List<Content> prompt) async {
     try {

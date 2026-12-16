@@ -1,3 +1,6 @@
+// v5 (2026-12-16): 받아쓰기가 여러 차례 도는 긴 회의는 앞부분이 받아써지는 대로 먼저 정리하고,
+//   다 받아쓴 뒤에는 뒷부분만 정리해 합친다(splitPoint, mergeAgendaParts). 앞부분 정리가 실패하면
+//   예전처럼 전체를 한 번에 정리한다. 정리 중 미리보기를 회의 문서에도 남겨 다른 탭·기기에서도 보인다.
 // v4 (2026-12-16): 회의마다 실제로 보낸 음성 형식(processing.audio)과 정리한 곳
 //   (processing.analyzer: claude-fast | claude | gemini)을 남긴다.
 // v2 (2026-12-16): 압축(Opus) 조각을 AI가 읽지 못하면 그 조각을 WAV로 다시 보내고,
@@ -8,13 +11,38 @@
 import 'package:flutter/foundation.dart';
 
 import '../meeting/data/meeting_repository.dart';
+import '../meeting/model/meeting_model.dart';
+import 'ai/agenda_merge.dart';
 import 'ai/agenda_parser.dart';
 import 'ai/ai_client.dart';
+import 'ai/partial_agenda.dart';
 import 'ai/quota.dart';
 import 'audio/audio_preparer.dart';
 
 const _minuteLimitMessage = 'AI 사용량이 잠시 몰렸습니다. 1분쯤 뒤 다시 시도해 주세요';
 const _genericMessage = '처리 중 오류가 발생했습니다. 다시 시도해 주세요';
+
+/// 앞부분으로 먼저 정리할 조각 수. 받아쓰기가 한 차례에 끝나면(조각 수 ≤ 동시 처리 수)
+/// 나눠도 빨라지지 않으므로 0(나누지 않음). 차례 경계에서 나눠, 앞부분 정리가
+/// 남은 차례를 받아쓰는 동안 돌게 한다.
+int splitPoint(int total, int concurrency) {
+  final c = concurrency < 1 ? 1 : concurrency;
+  if (total <= c) return 0;
+  final rounds = (total ~/ 2) ~/ c;
+  final h = c * (rounds < 1 ? 1 : rounds);
+  return h < total ? h : 0;
+}
+
+/// 먼저 정리한 앞부분.
+typedef _FirstPart = ({List<AgendaItem> items, String text, String? engine});
+
+/// 정리한 곳이 둘이면 더 느린 쪽(gemini > claude > claude-fast)을 남긴다.
+String? _slower(String? a, String? b) {
+  const rank = {'claude-fast': 0, 'claude': 1, 'gemini': 2};
+  if (a == null) return b;
+  if (b == null) return a;
+  return (rank[a] ?? 3) >= (rank[b] ?? 3) ? a : b;
+}
 
 /// 브라우저에서 음성 → 받아쓰기 → 안건 정리 → 저장을 실행한다.
 /// 예외를 밖으로 던지지 않고, 실패는 회의 문서의 status/error로 남긴다.
@@ -58,6 +86,10 @@ class MeetingProcessor {
     // 조각을 최대 [transcribeConcurrency]개까지 동시에 받아쓴다.
     // 결과는 조각 순서 자리에 넣어 순서가 섞이지 않는다.
     final parts = List<String>.filled(total, '');
+    final finished = List<bool>.filled(total, false);
+    final split = splitPoint(total, transcribeConcurrency);
+    final preview = _Preview(_repo, onAnalysisText, meetingId);
+    Future<_FirstPart?>? first;
     var next = 0;
     var done = 0;
     // 한 조각이 끝내 실패하면 남은 조각은 새로 시작하지 않는다(한도 낭비 방지).
@@ -71,6 +103,19 @@ class MeetingProcessor {
           parts[i] = await _withRetry(
             () => _transcribeChunk(chunk, terms, formats),
           );
+          finished[i] = true;
+          // 앞부분을 다 받아쓰면 남은 조각을 받아쓰는 동안 먼저 정리한다.
+          if (split > 0 &&
+              first == null &&
+              finished.take(split).every((f) => f)) {
+            first = _analyzeFirstPart(
+              _joinParts(parts.take(split)),
+              sectionTitles,
+              participants,
+              terms,
+              preview,
+            );
+          }
         } catch (_) {
           stopped = true;
           rethrow;
@@ -80,13 +125,18 @@ class MeetingProcessor {
       }
     }
 
-    await Future.wait([
-      for (var w = 0; w < transcribeConcurrency && w < total; w++) worker(),
-    ]);
+    try {
+      await Future.wait([
+        for (var w = 0; w < transcribeConcurrency && w < total; w++) worker(),
+      ]);
+    } catch (_) {
+      await preview.close(); // 앞부분 정리가 돌고 있어도 더는 보여 주지 않는다.
+      rethrow;
+    }
     // eagerError를 쓰지 않는다: 돌고 있던 조각이 실패 기록 뒤에 진행률을 다시
     // 써서 상태를 "변환 중"으로 되돌리지 않도록, 모두 멈춘 뒤에 실패를 알린다.
 
-    final rawText = parts.map((p) => p.trim()).join('\n');
+    final rawText = _joinParts(parts);
     await _repo.saveTranscript(
       meetingId,
       rawText,
@@ -95,8 +145,49 @@ class MeetingProcessor {
       chunks: total,
       audioFormat: (formats.toList()..sort()).join('+'),
     );
-    await _analyze(meetingId, rawText, sectionTitles, participants, terms);
+    await _analyze(
+      meetingId,
+      rawText,
+      sectionTitles,
+      participants,
+      terms,
+      preview: preview,
+      first: first,
+      secondText: split > 0 ? _joinParts(parts.skip(split)) : null,
+    );
   });
+
+  static String _joinParts(Iterable<String> parts) =>
+      parts.map((p) => p.trim()).join('\n');
+
+  /// 앞부분을 먼저 정리한다. 실패하면 null(나중에 전체를 한 번에 정리한다).
+  Future<_FirstPart?> _analyzeFirstPart(
+    String text,
+    List<String> sectionTitles,
+    List<String> participants,
+    List<String> terms,
+    _Preview preview,
+  ) async {
+    try {
+      String? engine;
+      final json = await _ai.analyzeRaw(
+        text,
+        sectionTitles,
+        participants: participants,
+        terms: terms,
+        firstPart: true,
+        onPartial: preview.show,
+        onEngine: (e) => engine = e,
+      );
+      final items = parseAgenda(json);
+      preview.show(json);
+      return (items: items, text: json, engine: engine);
+    } catch (e) {
+      debugPrint('앞부분 먼저 정리 실패, 다 받아쓴 뒤 한 번에 정리: $e');
+      preview.show('');
+      return null;
+    }
+  }
 
   /// 압축 조각을 AI가 거절한 적이 있으면 true — 이후로는 처음부터 WAV로 보낸다.
   bool _compressedRejected = false;
@@ -147,35 +238,71 @@ class MeetingProcessor {
     await _analyze(meetingId, rawText, sectionTitles, participants, terms);
   });
 
+  /// [first]가 있으면(긴 회의) 앞부분 결과에 이어 [secondText](뒷부분)만 정리해 합친다.
   Future<void> _analyze(
     String meetingId,
     String rawText,
     List<String> sectionTitles,
     List<String> participants,
-    List<String> terms,
-  ) async {
+    List<String> terms, {
+    _Preview? preview,
+    Future<_FirstPart?>? first,
+    String? secondText,
+  }) async {
     final watch = Stopwatch()..start();
-    final show = onAnalysisText;
-    String? engine;
+    final pv = preview ?? _Preview(_repo, onAnalysisText, meetingId);
     try {
-      final json = await _withRetry(
-        () => _ai.analyzeRaw(
-          rawText,
-          sectionTitles,
-          participants: participants,
-          terms: terms,
-          onPartial: show == null ? null : (t) => show(meetingId, t),
-          onEngine: (e) => engine = e,
-        ),
-      );
+      List<AgendaItem>? items;
+      String? engine;
+      final earlier = first == null ? null : await first;
+      if (earlier != null && secondText != null) {
+        try {
+          String? later;
+          final json = await _withRetry(
+            () => _ai.analyzeRaw(
+              secondText,
+              sectionTitles,
+              participants: participants,
+              terms: terms,
+              earlier: earlier.items,
+              onPartial: (t) =>
+                  pv.show(t.isEmpty ? earlier.text : '${earlier.text}\n$t'),
+              onEngine: (e) => later = e,
+            ),
+          );
+          items = mergeAgendaParts(
+            earlier.items,
+            parseAgenda(json),
+            sectionTitles,
+          );
+          engine = _slower(earlier.engine, later);
+        } catch (e) {
+          debugPrint('뒷부분 정리 실패, 전체를 한 번에 정리: $e');
+          pv.show('');
+        }
+      }
+      if (items == null) {
+        final json = await _withRetry(
+          () => _ai.analyzeRaw(
+            rawText,
+            sectionTitles,
+            participants: participants,
+            terms: terms,
+            onPartial: pv.show,
+            onEngine: (e) => engine = e,
+          ),
+        );
+        items = parseAgenda(json);
+      }
+      await pv.flush();
       await _repo.saveAgenda(
         meetingId,
-        parseAgenda(json),
+        items,
         analyzeSec: watch.elapsed.inSeconds,
         analyzer: engine,
       );
     } finally {
-      show?.call(meetingId, null); // 저장한 뒤에 지워야 화면이 깜빡이지 않는다.
+      await pv.close(); // 저장한 뒤에 지워야 화면이 깜빡이지 않는다.
     }
   }
 
@@ -215,5 +342,45 @@ class MeetingProcessor {
       }
       return false;
     }
+  }
+}
+
+/// 정리 중 미리보기: 이 탭 화면([show])과 회의 문서(다른 탭·기기용)에 알린다.
+/// 회의 문서에는 완성된 안건 수나 쓰고 있는 제목이 바뀔 때만 쓴다(쓰기 횟수 절약).
+class _Preview {
+  _Preview(this._repo, this._show, this._id);
+
+  final MeetingRepository _repo;
+  final void Function(String meetingId, String? text)? _show;
+  final String _id;
+  bool _closed = false;
+  String _last = '';
+  Future<void> _write = Future.value();
+
+  void show(String text) {
+    if (_closed) return;
+    _show?.call(_id, text);
+    final p = readPartialAgenda(text);
+    final key = '${p.finished.length}|${p.drafting ?? ''}';
+    if (key == _last) return;
+    _last = key;
+    _write = _write.then((_) async {
+      if (_closed) return;
+      try {
+        await _repo.savePreview(_id, p.finished, p.drafting);
+      } catch (_) {
+        // 미리보기는 못 써도 처리는 계속한다.
+      }
+    });
+  }
+
+  /// 밀린 미리보기 쓰기가 끝나기를 기다린다.
+  Future<void> flush() => _write;
+
+  /// 더는 보여 주지 않는다. 이 탭 화면의 미리보기도 지운다.
+  Future<void> close() async {
+    _closed = true;
+    await _write;
+    _show?.call(_id, null);
   }
 }

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
 import 'package:meet_docs_web/features/meeting/data/meeting_repository.dart';
 import 'package:meet_docs_web/features/processing/ai/ai_client.dart';
 import 'package:meet_docs_web/features/processing/ai/errors.dart';
@@ -30,6 +31,9 @@ class FakePreparer implements AudioPreparer {
 class FakeAi implements AiClient {
   FakeAi({this.analysis = '[{"agenda": "예산", "actionItems": ["견적"]}]'});
   String analysis;
+  List<String> partials = const ['[{'];
+  int analyzeCalls = 0;
+  bool? lastFirstPart;
   final List<Object> transcribeFailures = [];
   final List<String?> tails = [];
   List<String>? lastParticipants;
@@ -59,10 +63,16 @@ class FakeAi implements AiClient {
     List<String> terms = const [],
     void Function(String text)? onPartial,
     void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
   }) async {
+    analyzeCalls++;
+    lastFirstPart = firstPart;
     lastParticipants = participants;
     lastAnalyzeTerms = terms;
-    onPartial?.call('[{');
+    for (final p in partials) {
+      onPartial?.call(p);
+    }
     onEngine?.call('claude');
     return analysis;
   }
@@ -137,9 +147,10 @@ void main() {
     expect(items.docs.single['agenda'], '예산');
   });
 
-  test('조각을 최대 4개까지 동시에 받아쓰고, 원문은 조각 순서대로 잇는다', () async {
+  test('조각을 최대 동시 처리 수까지 동시에 받아쓰고, 원문은 조각 순서대로 잇는다', () async {
+    const c = transcribeConcurrency;
     final id = await newMeeting();
-    final audio = chunks(6);
+    final audio = chunks(c + 2);
     final gate = _GateAi();
     final done = MeetingProcessor(
       repo,
@@ -148,32 +159,34 @@ void main() {
       retryDelay: Duration.zero,
     ).processAudio(id, Uint8List(1), 'a.mp3', const []);
     await pumpEventQueue();
-    // 처음엔 4개가 동시에 돌고 있다.
-    expect(gate.waiting.length, 4);
+    // 처음엔 동시 처리 수만큼 돌고 있다.
+    expect(gate.waiting.length, c);
     // 늦게 시작한 조각부터 끝내도 순서는 유지된다.
-    gate.finish(2, 'C');
-    gate.finish(1, 'B');
+    gate.finish(2, 'T2');
+    gate.finish(1, 'T1');
     await pumpEventQueue();
-    expect(gate.waiting.length, 4); // 빈자리에 다음 조각이 들어온다(0, 3, 4, 5)
-    expect(gate.maxInFlight, 4);
-    gate.finish(4, 'E');
-    gate.finish(0, 'A');
-    gate.finish(5, 'F');
-    gate.finish(3, 'D');
+    expect(gate.waiting.length, c); // 빈자리에 다음 조각이 들어온다.
+    expect(gate.maxInFlight, c);
+    for (final i in [c + 1, 0, ...List.generate(c - 3, (k) => k + 3), c]) {
+      gate.finish(i, 'T$i');
+    }
     expect(await done, isTrue);
-    expect((await meeting(id))['rawText'], 'A\nB\nC\nD\nE\nF');
-    expect(gate.maxInFlight, 4);
+    expect(
+      (await meeting(id))['rawText'],
+      List.generate(c + 2, (i) => 'T$i').join('\n'),
+    );
+    expect(gate.maxInFlight, c);
   });
 
   test('한 조각이 끝내 실패하면 남은 조각은 새로 시작하지 않는다', () async {
     final id = await newMeeting();
     ai.transcribeFailures.add(const RateLimitException(daily: true));
     await processor(
-      chunks(8),
+      chunks(transcribeConcurrency * 2),
     ).processAudio(id, Uint8List(1), 'a.mp3', const []);
 
     expect((await meeting(id))['status'], 'failed');
-    expect(ai.transcribeCalls, lessThanOrEqualTo(4));
+    expect(ai.transcribeCalls, lessThanOrEqualTo(transcribeConcurrency));
   });
 
   test('조각 하나가 한 번 실패해도 다시 시도해 완료한다', () async {
@@ -464,8 +477,113 @@ void main() {
     expect((await meeting(id))['rawText'], 'T0\nT1');
   });
 
-  test('동시 받아쓰기 수 기본값은 4', () {
-    expect(transcribeConcurrency, 4);
+  test('동시 받아쓰기 수 기본값은 6', () {
+    expect(transcribeConcurrency, 6);
+  });
+
+  group('긴 회의: 앞부분을 먼저 정리하고 뒷부분만 이어서 정리', () {
+    test('나누는 자리: 한 차례에 끝나면 나누지 않고, 차례 경계에서 나눈다', () {
+      expect(splitPoint(6, 6), 0);
+      expect(splitPoint(3, 6), 0);
+      expect(splitPoint(12, 6), 6);
+      expect(splitPoint(9, 4), 4);
+      expect(splitPoint(16, 4), 8);
+      expect(splitPoint(7, 6), 6);
+      expect(splitPoint(5, 0), 2);
+    });
+
+    test('앞부분은 받아쓰는 도중에 정리하고, 뒷부분은 앞부분 결과와 함께 정리해 합친다', () async {
+      const c = transcribeConcurrency;
+      final id = await newMeeting();
+      final gate = _PartsAi();
+      final done = MeetingProcessor(
+        repo,
+        FakePreparer(chunks(c * 2)),
+        gate,
+        retryDelay: Duration.zero,
+      ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+      await pumpEventQueue();
+      for (var i = 0; i < c; i++) {
+        gate.finish(i);
+      }
+      await pumpEventQueue();
+      // 앞부분 정리가 시작됐고, 뒷부분은 아직 받아쓰는 중이다.
+      expect(gate.calls.single.firstPart, isTrue);
+      expect(gate.calls.single.text, List.generate(c, (i) => 'T$i').join('\n'));
+      expect(gate.waiting.length, c);
+      for (var i = c; i < c * 2; i++) {
+        gate.finish(i);
+      }
+      expect(await done, isTrue);
+      expect(gate.calls.length, 2);
+      final second = gate.calls.last;
+      expect(second.firstPart, isFalse);
+      expect(second.earlier.map((e) => e.agenda), ['예산', '일정']);
+      expect(second.text, List.generate(c, (i) => 'T${i + c}').join('\n'));
+      final m = await repo.watch(id).first;
+      expect(m.rawText, List.generate(c * 2, (i) => 'T$i').join('\n'));
+      final items = m.agendaItems;
+      // 같은 제목(예산)은 합치고, 많이 논의된 안건부터 세운다.
+      expect(items.map((i) => i.agenda), ['예산', '서버', '일정']);
+      expect(items.first.discussions, ['앞 논의', '뒤 논의']);
+      expect(items.first.decision, '앞 결론 뒤 결론');
+      expect(m.processing['analyzer'], 'claude');
+      expect(m.previewItems, isEmpty);
+    });
+
+    test('앞부분 정리가 실패하면 다 받아쓴 뒤 전체를 한 번에 정리한다', () async {
+      const c = transcribeConcurrency;
+      final id = await newMeeting();
+      final gate = _PartsAi()..failFirst = true;
+      final done = MeetingProcessor(
+        repo,
+        FakePreparer(chunks(c * 2)),
+        gate,
+        retryDelay: Duration.zero,
+      ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+      await pumpEventQueue();
+      for (var i = 0; i < c * 2; i++) {
+        gate.finish(i);
+        await pumpEventQueue();
+      }
+      expect(await done, isTrue);
+      final whole = gate.calls.last;
+      expect(whole.firstPart, isFalse);
+      expect(whole.earlier, isEmpty);
+      expect(whole.text, List.generate(c * 2, (i) => 'T$i').join('\n'));
+      expect((await meeting(id))['status'], 'completed');
+    });
+
+    test('조각이 한 차례에 끝나면 나누지 않고 한 번에 정리한다', () async {
+      final id = await newMeeting();
+      await processor(
+        chunks(transcribeConcurrency),
+      ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+      expect(ai.analyzeCalls, 1);
+      expect(ai.lastFirstPart, isFalse);
+    });
+  });
+
+  test('정리 중 미리보기를 회의 문서에 남기고, 끝나면 지운다', () async {
+    final id = await newMeeting();
+    final writes = <List<dynamic>>[];
+    db.doc('meetings/$id').snapshots().listen((s) {
+      final p = s.data()?['previewItems'];
+      if (p is List && p.isNotEmpty) writes.add(p);
+    });
+    ai.partials = [
+      '[{"agenda": "예산", "content": "요약"},',
+      '[{"agenda": "예산", "content": "요약"}, {"agenda": "일',
+    ];
+    await processor(
+      chunks(1),
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+    await pumpEventQueue();
+    expect(writes, isNotEmpty);
+    expect(writes.first.single['agenda'], '예산');
+    final d = await meeting(id);
+    expect(d.containsKey('previewItems'), isFalse);
+    expect(d.containsKey('previewDrafting'), isFalse);
   });
 
   test('보낸 음성 형식과 정리한 곳을 회의에 남긴다', () async {
@@ -504,6 +622,8 @@ class _GateAi implements AiClient {
     List<String> terms = const [],
     void Function(String text)? onPartial,
     void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
   }) async => '[{"agenda": "x"}]';
 }
 
@@ -532,10 +652,57 @@ class _OggRejectingAi implements AiClient {
     List<String> terms = const [],
     void Function(String text)? onPartial,
     void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
   }) => inner.analyzeRaw(
     rawText,
     sectionTitles,
     participants: participants,
     terms: terms,
   );
+}
+
+/// 받아쓰기는 [finish]로 하나씩 끝내고(결과 'T{i}'), 정리 요청을 [calls]에 남긴다.
+/// 앞부분 정리는 예산·일정, 뒷부분은 예산(이어짐)·서버를 돌려준다.
+class _PartsAi implements AiClient {
+  final waiting = <int, Completer<String>>{};
+  final calls = <({String text, bool firstPart, List<AgendaItem> earlier})>[];
+  bool failFirst = false;
+
+  void finish(int i) => waiting.remove(i)!.complete('T$i');
+
+  @override
+  Future<String> transcribe(
+    AudioChunk chunk, {
+    String? previousTail,
+    List<String> terms = const [],
+  }) {
+    final c = Completer<String>();
+    waiting[chunk.bytes.first] = c;
+    return c.future;
+  }
+
+  @override
+  Future<String> analyzeRaw(
+    String rawText,
+    List<String> sectionTitles, {
+    List<String> participants = const [],
+    List<String> terms = const [],
+    void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
+  }) async {
+    calls.add((text: rawText, firstPart: firstPart, earlier: earlier));
+    if (firstPart) {
+      if (failFirst) throw Exception('앞부분 실패');
+      onEngine?.call('claude-fast');
+      return '[{"agenda": "예산", "discussions": ["앞 논의"], "decision": "앞 결론"},'
+          ' {"agenda": "일정"}]';
+    }
+    onEngine?.call('claude');
+    if (earlier.isEmpty) return '[{"agenda": "전체"}]';
+    return '[{"agenda": "서버", "discussions": ["a", "b"]},'
+        ' {"agenda": "예산", "discussions": ["뒤 논의"], "decision": "뒤 결론"}]';
+  }
 }

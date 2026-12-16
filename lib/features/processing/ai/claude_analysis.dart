@@ -1,8 +1,10 @@
+// v5 (2026-12-16): 긴 회의를 둘로 나눠 정리할 때 앞부분·뒷부분 정보(firstPart, earlier)를 지시에 넘긴다.
 // v4 (2026-12-16): 실제로 정리한 곳(claude-fast | claude | gemini)을 onEngine으로 알린다.
 // v3 (2026-12-16): 워커에 stream: true로 요청해 정리 글을 생기는 대로 받고(NDJSON),
 //   onPartial로 화면에 알린다. 예전 워커처럼 JSON 한 번에 오면 그대로 읽는다.
 //   스트림이 오류로 끝나거나 끊기면 예전처럼 Gemini로 정리한다.
 import 'dart:convert';
+import '../../meeting/model/meeting_model.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -54,6 +56,8 @@ class ClaudeFirstAnalysis implements AiClient {
     List<String> terms = const [],
     void Function(String text)? onPartial,
     void Function(String engine)? onEngine,
+    bool firstPart = false,
+    List<AgendaItem> earlier = const [],
   }) async {
     if (enabled && workerUrl.isNotEmpty) {
       try {
@@ -63,6 +67,8 @@ class ClaudeFirstAnalysis implements AiClient {
             sectionTitles,
             participants: participants,
             terms: terms,
+            firstPart: firstPart,
+            earlier: earlier,
           ),
           onPartial,
           onEngine,
@@ -79,6 +85,8 @@ class ClaudeFirstAnalysis implements AiClient {
       participants: participants,
       terms: terms,
       onEngine: onEngine,
+      firstPart: firstPart,
+      earlier: earlier,
     );
   }
 

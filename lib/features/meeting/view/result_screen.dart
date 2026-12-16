@@ -1,3 +1,5 @@
+// v5 (2026-12-16): 정리된 안건 미리보기를 받아쓰는 중(긴 회의의 앞부분)에도 보여 주고, 이 탭에서
+//   처리하지 않아도 회의 문서에 남은 미리보기(previewItems)로 보여 준다.
 // v3 (2026-12-16): AI 정리 중에 Claude가 다 쓴 안건부터 카드로 보여 준다(_AnalysisPreview).
 import 'dart:math';
 
@@ -95,6 +97,15 @@ class _Processing extends StatelessWidget {
 
   /// Claude가 지금까지 쓴 정리 결과(없으면 null).
   final String? preview;
+
+  /// 보여 줄 미리보기. 이 탭의 정리 글이 없으면 회의 문서에 남은 것을 쓴다.
+  PartialAgenda? _partial() {
+    final text = preview;
+    final PartialAgenda p = text != null && text.isNotEmpty
+        ? readPartialAgenda(text)
+        : (finished: meeting.previewItems, drafting: meeting.previewDrafting);
+    return p.finished.isEmpty && p.drafting == null ? null : p;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -196,8 +207,8 @@ class _Processing extends StatelessWidget {
                 ],
               ),
             ),
-            if (!transcribing && preview != null)
-              _AnalysisPreview(partial: readPartialAgenda(preview!)),
+            if (_partial() case final partial?)
+              _AnalysisPreview(partial: partial),
             const SizedBox(height: 28),
             Text(
               '처리가 끝날 때까지 이 탭을 닫지 마세요. 다른 메뉴로 이동하는 것은 괜찮습니다.',

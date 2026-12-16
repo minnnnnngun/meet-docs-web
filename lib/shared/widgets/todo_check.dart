@@ -1,3 +1,4 @@
+// v5 (2026-12-16): 곧 없어질 axisAlignment 대신 alignment를 쓴다(같은 모양).
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -229,7 +230,7 @@ class _CheckAndLeaveState extends State<CheckAndLeave>
     final child = widget.builder(context, _shown ?? widget.checked, _onChanged);
     return SizeTransition(
       sizeFactor: _size,
-      axisAlignment: -1,
+      alignment: AlignmentDirectional.topStart, // 예전 axisAlignment: -1과 같다.
       child: FadeTransition(opacity: _size, child: child),
     );
   }

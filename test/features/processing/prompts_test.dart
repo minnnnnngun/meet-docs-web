@@ -1,5 +1,6 @@
 // v3 (2026-12-16): 정리 지시의 분량 상한 테스트를 더했다.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meet_docs_web/features/meeting/model/meeting_model.dart';
 import 'package:meet_docs_web/features/processing/ai/prompts.dart';
 
 void main() {
@@ -58,5 +59,23 @@ void main() {
     expect(p, contains('발언자별 정리는 하지 마세요'));
     expect(p, isNot(contains('speakerPoints(')));
     expect(p, contains('actionItems: 최대 5개'));
+  });
+
+  test('긴 회의 앞부분이면 앞부분만 정리하라고 지시한다', () {
+    final p = analyzePrompt('원문', const [], firstPart: true);
+    expect(p, contains('회의의 앞부분'));
+    expect(p, isNot(contains('회의의 뒷부분')));
+  });
+
+  test('뒷부분이면 앞부분 정리를 알려 주고 같은 주제는 같은 제목을 쓰라고 지시한다', () {
+    final p = analyzePrompt(
+      '뒷 원문',
+      const [],
+      earlier: [AgendaItem(agenda: '서버 도입', order: 0, content: '견적 비교')],
+    );
+    expect(p, contains('회의의 뒷부분'));
+    expect(p, contains('- 서버 도입: 견적 비교'));
+    expect(p, contains('글자 그대로 똑같이'));
+    expect(p.indexOf('서버 도입') < p.indexOf('뒷 원문'), isTrue);
   });
 }
