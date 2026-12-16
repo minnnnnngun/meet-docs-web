@@ -58,5 +58,35 @@ class TemplateRepository {
     return ref.id;
   }
 
+  /// 템플릿을 고친다. 비운 칸과 빠진 양식은 지운다. 만든 사람·시각은 그대로 둔다.
+  Future<void> update(
+    String id, {
+    required String name,
+    required List<String> agendaItems,
+    required List<String> participants,
+    String? markdown,
+    Uint8List? hwpForm,
+    Map<String, HwpFieldKind> hwpFields = const {},
+    String? place,
+    String? host,
+    String? recorder,
+  }) {
+    Object orDelete(String? v) =>
+        v == null || v.trim().isEmpty ? FieldValue.delete() : v.trim();
+    return _templates.doc(id).update({
+      'name': name,
+      'agendaItems': agendaItems,
+      'participants': participants,
+      'markdown': markdown ?? FieldValue.delete(),
+      'place': orDelete(place),
+      'host': orDelete(host),
+      'recorder': orDelete(recorder),
+      'hwpForm': hwpForm != null ? Blob(hwpForm) : FieldValue.delete(),
+      'hwpFields': hwpForm != null
+          ? {for (final e in hwpFields.entries) e.key: e.value.name}
+          : FieldValue.delete(),
+    });
+  }
+
   Future<void> delete(String id) => _templates.doc(id).delete();
 }

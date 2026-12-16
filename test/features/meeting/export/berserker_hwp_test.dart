@@ -34,7 +34,7 @@ void main() {
         AgendaItem(agenda: '기타 / 알림', order: 4, content: '다음 회의 12/22'),
       ]),
     );
-    expect(f['일시'], '2026년 12월 15일 (화)');
+    expect(f['일시'], '2026. 12. 15.(화)');
     expect(f['참석자'], '홍길동, 김철수');
     expect(f['안건'], '1. 배포 일정\n2. 디자인 개선\n3. 서버 도입\n4. 네 번째 안건');
     expect(

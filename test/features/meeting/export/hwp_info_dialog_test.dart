@@ -56,7 +56,7 @@ void main() {
     expect(m.participantList, ['홍길동', '이영희']);
     expect(m.hwpExtra, {'비고': '다음 주 휴강'});
     expect(hwpFieldsFor(m, kinds), {
-      '일시': '2026년 12월 15일 (화)',
+      '일시': '2026. 12. 15.(화)',
       '진행자': '홍길동',
       '참석자': '홍길동, 이영희',
       '비고': '다음 주 휴강',

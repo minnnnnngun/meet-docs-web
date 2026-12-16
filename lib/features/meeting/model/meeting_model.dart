@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'task_lines.dart';
+
 /// 회의록 처리 상태. Firestore `meetings.status`에 이름 그대로 저장한다.
 enum MeetingStatus { transcribing, analyzing, completed, failed }
 
@@ -30,6 +32,10 @@ class Meeting {
   /// 앱이 채울 내용이 없는 HWP 칸에 사용자가 적은 글(칸 이름 → 글).
   final Map<String, String> hwpExtra;
 
+  /// 처리에 걸린 시간(초): transcribeSec(음성 준비+받아쓰기), analyzeSec(정리),
+  /// chunks(받아쓴 조각 수). 속도 개선 근거로 쓴다.
+  final Map<String, int> timings;
+
   /// 참석자 이름 목록(쉼표로 저장된 [participants]를 나눈 것).
   List<String> get participantList => (participants ?? '')
       .split(',')
@@ -57,6 +63,7 @@ class Meeting {
     this.host,
     this.recorder,
     this.hwpExtra = const {},
+    this.timings = const {},
     this.updatedAt,
     this.agendaItems = const [],
   });
@@ -89,6 +96,11 @@ class Meeting {
         if (d['hwpExtra'] case final Map<String, dynamic> m)
           for (final e in m.entries)
             if (e.value is String) e.key: e.value as String,
+      },
+      timings: {
+        if (d['timings'] case final Map<String, dynamic> m)
+          for (final e in m.entries)
+            if (e.value is num) e.key: (e.value as num).toInt(),
       },
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       // 필드는 있는데 비어 있으면 서버 시각을 기다리는 중(방금 쓴 것) — 지금으로 본다.
@@ -138,6 +150,7 @@ class Meeting {
     host: host ?? this.host,
     recorder: recorder ?? this.recorder,
     hwpExtra: hwpExtra ?? this.hwpExtra,
+    timings: timings,
     createdAt: createdAt,
     updatedAt: updatedAt,
     agendaItems: agendaItems ?? this.agendaItems,
@@ -179,10 +192,11 @@ class AgendaItem {
       id: doc.id,
       agenda: d['agenda'] as String? ?? '',
       order: d['order'] as int? ?? 0,
-      content: d['content'] as String?,
-      discussions: strList(d['discussions']),
-      speakerPoints: strList(d['speakerPoints']),
-      decision: d['decision'] as String?,
+      // 예전 회의록 본문에 섞인 할 일·한 일 줄은 읽을 때 뺀다(저장된 값은 그대로).
+      content: stripTaskText(d['content'] as String?, []),
+      discussions: stripTaskLines(strList(d['discussions']), []),
+      speakerPoints: stripTaskLines(strList(d['speakerPoints']), []),
+      decision: stripTaskText(d['decision'] as String?, []),
       completedItems: strList(d['completedItems']),
       actionItems: strList(d['actionItems']),
       actionChecked: d['actionChecked'] is List
@@ -277,4 +291,16 @@ String agendaTitleOf(AgendaItem item) {
   return sentence.length > _maxDerivedTitle
       ? '${sentence.substring(0, _maxDerivedTitle)}…'
       : sentence;
+}
+
+String _secLabel(int s) => s < 60 ? '$s초' : '${s ~/ 60}분 ${s % 60}초';
+
+/// "처리 시간: 받아쓰기 1분 20초(조각 4개) · 정리 35초". 기록이 없으면 null.
+String? processingTimeLabel(Map<String, int> t) {
+  final parts = [
+    if (t['transcribeSec'] case final s?)
+      '받아쓰기 ${_secLabel(s)}${t['chunks'] == null ? '' : '(조각 ${t['chunks']}개)'}',
+    if (t['analyzeSec'] case final s?) '정리 ${_secLabel(s)}',
+  ];
+  return parts.isEmpty ? null : '처리 시간: ${parts.join(' · ')}';
 }

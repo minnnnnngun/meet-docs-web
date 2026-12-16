@@ -178,4 +178,47 @@ void main() {
     expect(guessHwpFieldKind('기록자'), HwpFieldKind.recorder);
     expect(guessHwpFieldKind('비고'), HwpFieldKind.none);
   });
+
+  testWidgets('템플릿 수정: 기존 값이 채워지고 저장하면 같은 문서를 고친다', (tester) async {
+    db = FakeFirebaseFirestore();
+    final repo = TemplateRepository(db, () => 'member@example.com');
+    final id = await repo.create(
+      name: '주간',
+      agendaItems: const ['예산'],
+      participants: const ['홍길동'],
+      markdown: '## 예산',
+      place: '3층',
+      host: '홍길동',
+    );
+    final t = Template.fromFirestore(await db.doc('templates/$id').get());
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [templateRepositoryProvider.overrideWithValue(repo)],
+        child: MaterialApp(
+          home: Scaffold(body: TemplateFormDialog(editing: t)),
+        ),
+      ),
+    );
+
+    expect(find.text('템플릿 수정'), findsOneWidget);
+    expect(find.text('3층'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('template-role-장소')), '');
+    await tester.enterText(
+      find.byKey(const ValueKey('template-role-기록자')),
+      '김철수',
+    );
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+
+    final docs = (await db.collection('templates').get()).docs;
+    expect(docs, hasLength(1));
+    final saved = Template.fromFirestore(docs.single);
+    expect(saved.name, '주간');
+    expect(saved.markdown, '## 예산');
+    expect((saved.place, saved.host, saved.recorder), (null, '홍길동', '김철수'));
+    expect(docs.single.data()['createdBy'], 'member@example.com');
+  });
 }

@@ -16,7 +16,7 @@ String hangulMark(int index) {
 /// "2026년 12월 15일 (화)" — HWP 일시 칸이 좁아 시·분은 적지 않는다.
 String hwpDate(DateTime d) {
   final l = d.toLocal();
-  return '${l.year}년 ${l.month}월 ${l.day}일 (${_weekdays[l.weekday - 1]})';
+  return '${l.year}. ${l.month}. ${l.day}.(${_weekdays[l.weekday - 1]})';
 }
 
 /// HWP 양식 맨 위 제목 칸에 넣을 글: 회의 제목(비었으면 null이라 양식 글을 그대로 둔다).

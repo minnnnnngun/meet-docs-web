@@ -13,6 +13,7 @@ extension type _HwpModule._(JSObject _) implements JSObject {
     JSString? title,
   ]);
   external JSPromise<JSString> scanHwp(JSUint8Array form);
+  external JSPromise<JSAny?> warmUp();
 }
 
 JSPromise<JSObject>? _module;
@@ -52,3 +53,19 @@ Future<List<String>> scanHwpForm(Uint8List form) => _withModule((m) async {
   final json = (await m.scanHwp(form.toJS).toDart).toDart;
   return (jsonDecode(json) as List).map((e) => e.toString()).toList();
 });
+
+var _warmed = false;
+
+/// HWP 엔진(약 8MB)과 기본 양식을 미리 받아 둔다. 실패해도 조용히 넘어간다
+/// (실제로 내려받을 때 다시 시도한다).
+void warmUpHwp() {
+  if (_warmed) return;
+  _warmed = true;
+  Future<void>.delayed(const Duration(seconds: 2), () async {
+    try {
+      await _withModule((m) => m.warmUp().toDart);
+    } catch (_) {
+      _warmed = false;
+    }
+  });
+}

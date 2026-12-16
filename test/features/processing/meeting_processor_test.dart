@@ -131,9 +131,9 @@ void main() {
     expect(items.docs.single['agenda'], '예산');
   });
 
-  test('조각을 최대 3개까지 동시에 받아쓰고, 원문은 조각 순서대로 잇는다', () async {
+  test('조각을 최대 4개까지 동시에 받아쓰고, 원문은 조각 순서대로 잇는다', () async {
     final id = await newMeeting();
-    final audio = chunks(5);
+    final audio = chunks(6);
     final gate = _GateAi();
     final done = MeetingProcessor(
       repo,
@@ -142,31 +142,32 @@ void main() {
       retryDelay: Duration.zero,
     ).processAudio(id, Uint8List(1), 'a.mp3', const []);
     await pumpEventQueue();
-    // 처음엔 3개가 동시에 돌고 있다.
-    expect(gate.waiting.length, 3);
+    // 처음엔 4개가 동시에 돌고 있다.
+    expect(gate.waiting.length, 4);
     // 늦게 시작한 조각부터 끝내도 순서는 유지된다.
     gate.finish(2, 'C');
     gate.finish(1, 'B');
     await pumpEventQueue();
-    expect(gate.waiting.length, 3); // 빈자리에 다음 조각이 들어온다(0, 3, 4)
-    expect(gate.maxInFlight, 3);
+    expect(gate.waiting.length, 4); // 빈자리에 다음 조각이 들어온다(0, 3, 4, 5)
+    expect(gate.maxInFlight, 4);
     gate.finish(4, 'E');
     gate.finish(0, 'A');
+    gate.finish(5, 'F');
     gate.finish(3, 'D');
     expect(await done, isTrue);
-    expect((await meeting(id))['rawText'], 'A\nB\nC\nD\nE');
-    expect(gate.maxInFlight, 3);
+    expect((await meeting(id))['rawText'], 'A\nB\nC\nD\nE\nF');
+    expect(gate.maxInFlight, 4);
   });
 
   test('한 조각이 끝내 실패하면 남은 조각은 새로 시작하지 않는다', () async {
     final id = await newMeeting();
     ai.transcribeFailures.add(const RateLimitException(daily: true));
     await processor(
-      chunks(6),
+      chunks(8),
     ).processAudio(id, Uint8List(1), 'a.mp3', const []);
 
     expect((await meeting(id))['status'], 'failed');
-    expect(ai.transcribeCalls, lessThanOrEqualTo(3));
+    expect(ai.transcribeCalls, lessThanOrEqualTo(4));
   });
 
   test('조각 하나가 한 번 실패해도 다시 시도해 완료한다', () async {

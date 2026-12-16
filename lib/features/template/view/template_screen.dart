@@ -306,6 +306,15 @@ class _TemplateCard extends ConsumerWidget {
                   child: Text(template.name, style: textTheme.titleMedium),
                 ),
                 IconButton(
+                  key: ValueKey('template-edit-${template.id}'),
+                  onPressed: () => showAppModal(
+                    context: context,
+                    builder: (_) => TemplateFormDialog(editing: template),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  tooltip: '템플릿 수정',
+                ),
+                IconButton(
                   onPressed: () => _confirmDelete(context, ref),
                   icon: const Icon(Icons.delete_outline, size: 20),
                   color: Theme.of(context).colorScheme.error,
@@ -515,7 +524,10 @@ String fixedTemplateName(List<String> participants) {
 enum _FormMode { basic, markdown, hwp }
 
 class TemplateFormDialog extends ConsumerStatefulWidget {
-  const TemplateFormDialog({super.key});
+  const TemplateFormDialog({super.key, this.editing});
+
+  /// 고칠 템플릿. 없으면 새로 만든다.
+  final Template? editing;
 
   @override
   ConsumerState<TemplateFormDialog> createState() => _TemplateFormDialogState();
@@ -590,6 +602,25 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
   @override
   void initState() {
     super.initState();
+    final t = widget.editing;
+    if (t != null) {
+      _mode = t.hasHwpForm
+          ? _FormMode.hwp
+          : t.markdown != null
+          ? _FormMode.markdown
+          : _FormMode.basic;
+      _nameController.text = t.name;
+      _participantController.text = t.participants.join(', ');
+      _placeController.text = t.place ?? '';
+      _hostController.text = t.host ?? '';
+      _recorderController.text = t.recorder ?? '';
+      if (t.markdown != null) _markdownController.text = t.markdown!;
+      if (t.hasHwpForm) {
+        _hwpBytes = t.hwpForm;
+        _hwpFileName = '${t.name}.hwp';
+        _hwpFields = Map.of(t.hwpFields);
+      }
+    }
     // 입력하는 동안 칸 미리보기를 새로 그린다.
     _markdownController.addListener(() => setState(() {}));
   }
@@ -647,35 +678,55 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     });
     try {
       final repo = ref.read(templateRepositoryProvider);
-      if (_mode == _FormMode.hwp) {
-        await repo.create(
-          name: name.length > 100 ? name.substring(0, 100) : name,
-          agendaItems: const [],
-          participants: participants,
-          hwpForm: _hwpBytes,
-          hwpFields: _hwpFields,
-          place: _placeController.text,
-          host: _hostController.text,
-          recorder: _recorderController.text,
-        );
-      } else if (_markdownMode) {
-        await repo.create(
-          name: name.length > 100 ? name.substring(0, 100) : name,
-          agendaItems: sections,
+      final editing = widget.editing;
+      Future<void> save({
+        required String name,
+        required List<String> agendaItems,
+        String? markdown,
+        Uint8List? hwpForm,
+        Map<String, HwpFieldKind> hwpFields = const {},
+      }) {
+        final shortName = name.length > 100 ? name.substring(0, 100) : name;
+        if (editing != null) {
+          return repo.update(
+            editing.id,
+            name: shortName,
+            agendaItems: agendaItems,
+            participants: participants,
+            markdown: markdown,
+            hwpForm: hwpForm,
+            hwpFields: hwpFields,
+            place: _placeController.text,
+            host: _hostController.text,
+            recorder: _recorderController.text,
+          );
+        }
+        return repo.create(
+          name: shortName,
+          agendaItems: agendaItems,
           participants: participants,
           markdown: markdown,
+          hwpForm: hwpForm,
+          hwpFields: hwpFields,
           place: _placeController.text,
           host: _hostController.text,
           recorder: _recorderController.text,
         );
+      }
+
+      if (_mode == _FormMode.hwp) {
+        await save(
+          name: name,
+          agendaItems: const [],
+          hwpForm: _hwpBytes,
+          hwpFields: _hwpFields,
+        );
+      } else if (_markdownMode) {
+        await save(name: name, agendaItems: sections, markdown: markdown);
       } else {
-        await repo.create(
+        await save(
           name: fixedTemplateName(participants),
           agendaItems: const [],
-          participants: participants,
-          place: _placeController.text,
-          host: _hostController.text,
-          recorder: _recorderController.text,
         );
       }
       if (mounted) {
@@ -837,7 +888,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
   Widget build(BuildContext context) {
     final sections = markdownSections(_markdownController.text);
     return AppModal(
-      title: '템플릿 추가',
+      title: widget.editing == null ? '템플릿 추가' : '템플릿 수정',
       subtitle: switch (_mode) {
         _FormMode.markdown => '## 제목마다 회의록의 칸이 하나씩 생겨요.',
         _FormMode.hwp => '한글 양식을 올리면 회의록을 그 양식 그대로 HWP로 내려받을 수 있어요.',

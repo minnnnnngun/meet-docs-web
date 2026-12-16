@@ -111,6 +111,11 @@ function replaceCellText(doc, t, cell, text) {
 
 // 이름 칸(글이 있고 바로 오른쪽 칸이 비어 있는 칸)의 이름 목록을 JSON 배열로.
 // 맨 위 제목 칸은 이름 칸이 아니다.
+// 회의록을 열 때 엔진과 기본 양식을 미리 받아 두어 HWP 다운로드를 바로 하게 한다.
+export async function warmUp() {
+  await Promise.all([loadEngine(), loadDefaultForm()]);
+}
+
 export async function scanHwp(bytes) {
   await loadEngine();
   const doc = open(bytes);

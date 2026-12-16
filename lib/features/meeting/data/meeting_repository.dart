@@ -136,13 +136,20 @@ class MeetingRepository {
     ..._touch,
   });
 
-  Future<void> saveTranscript(String id, String rawText, {int? durationSec}) =>
-      _meetings.doc(id).update({
-        'rawText': rawText,
-        'durationSec': ?durationSec,
-        'status': MeetingStatus.analyzing.name,
-        ..._touch,
-      });
+  Future<void> saveTranscript(
+    String id,
+    String rawText, {
+    int? durationSec,
+    int? transcribeSec,
+    int? chunks,
+  }) => _meetings.doc(id).update({
+    'rawText': rawText,
+    'durationSec': ?durationSec,
+    'timings.transcribeSec': ?transcribeSec,
+    'timings.chunks': ?chunks,
+    'status': MeetingStatus.analyzing.name,
+    ..._touch,
+  });
 
   Future<void> setAnalyzing(String id) => _meetings.doc(id).update({
     'status': MeetingStatus.analyzing.name,
@@ -151,7 +158,11 @@ class MeetingRepository {
   });
 
   /// 기존 안건을 모두 지우고 새 안건으로 바꾼 뒤 완료 처리(한 번의 batch).
-  Future<void> saveAgenda(String id, List<AgendaItem> items) async {
+  Future<void> saveAgenda(
+    String id,
+    List<AgendaItem> items, {
+    int? analyzeSec,
+  }) async {
     final old = await _items(id).get();
     final batch = _db.batch();
     for (final d in old.docs) {
@@ -163,6 +174,7 @@ class MeetingRepository {
     batch.update(_meetings.doc(id), {
       'status': MeetingStatus.completed.name,
       'error': FieldValue.delete(),
+      'timings.analyzeSec': ?analyzeSec,
       ..._touch,
     });
     await batch.commit();

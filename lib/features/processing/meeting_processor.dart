@@ -39,6 +39,7 @@ class MeetingProcessor {
     List<String> participants = const [],
     List<String> terms = const [],
   }) => _guard(meetingId, () async {
+    final watch = Stopwatch()..start();
     final audio = await _preparer.prepare(bytes, fileName);
     final total = audio.chunks.length;
     await _repo.updateProgress(meetingId, done: 0, total: total);
@@ -77,6 +78,8 @@ class MeetingProcessor {
       meetingId,
       rawText,
       durationSec: audio.durationSec,
+      transcribeSec: watch.elapsed.inSeconds,
+      chunks: total,
     );
     await _analyze(meetingId, rawText, sectionTitles, participants, terms);
   });
@@ -100,6 +103,7 @@ class MeetingProcessor {
     List<String> participants,
     List<String> terms,
   ) async {
+    final watch = Stopwatch()..start();
     final json = await _withRetry(
       () => _ai.analyzeRaw(
         rawText,
@@ -108,7 +112,11 @@ class MeetingProcessor {
         terms: terms,
       ),
     );
-    await _repo.saveAgenda(meetingId, parseAgenda(json));
+    await _repo.saveAgenda(
+      meetingId,
+      parseAgenda(json),
+      analyzeSec: watch.elapsed.inSeconds,
+    );
   }
 
   /// 한 번 실패하면 잠시 뒤 한 번만 다시 시도한다(결과 형식 오류는 재시도 안 함).

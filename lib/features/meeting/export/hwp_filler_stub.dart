@@ -12,3 +12,6 @@ Future<Uint8List> fillHwpForm(
 
 /// 브라우저 밖(테스트)에서는 HWP 양식을 읽을 수 없다.
 Future<List<String>> scanHwpForm(Uint8List form) => Future.error(_unsupported);
+
+/// 브라우저 밖(테스트)에서는 할 일이 없다.
+void warmUpHwp() {}

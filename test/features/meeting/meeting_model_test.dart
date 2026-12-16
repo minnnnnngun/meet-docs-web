@@ -233,4 +233,32 @@ void main() {
       );
     });
   });
+
+  test('예전 회의록 본문의 할 일·한 일 줄은 읽을 때 뺀다', () async {
+    final doc = await put('meetings/m/agendaItems/a', {
+      'agenda': '배포',
+      'order': 0,
+      'content': '배포 논의\n- 할 일: 서버 점검',
+      'discussions': ['금요일 배포', '한 일: 디자인 수정', '한 일주일 걸림'],
+      'speakerPoints': ['할 일 - QA'],
+      'decision': '금요일 배포',
+    });
+    final a = AgendaItem.fromFirestore(doc);
+    expect(a.content, '배포 논의');
+    expect(a.discussions, ['금요일 배포', '한 일주일 걸림']);
+    expect(a.speakerPoints, isEmpty);
+    expect(a.decision, '금요일 배포');
+  });
+
+  test('처리 시간 표시', () {
+    expect(processingTimeLabel(const {}), isNull);
+    expect(
+      processingTimeLabel(const {
+        'transcribeSec': 80,
+        'chunks': 4,
+        'analyzeSec': 35,
+      }),
+      '처리 시간: 받아쓰기 1분 20초(조각 4개) · 정리 35초',
+    );
+  });
 }

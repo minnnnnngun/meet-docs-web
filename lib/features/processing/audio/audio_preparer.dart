@@ -10,7 +10,7 @@ const inlineLimitBytes = 14 * 1024 * 1024;
 const inlineMaxDurationSec = minChunkSeconds * 2;
 
 /// 동시에 받아쓰는 조각 수. 무료 등급 분당 한도에 덜 걸리도록 3개로 둔다.
-const transcribeConcurrency = 3;
+const transcribeConcurrency = 4;
 
 /// 디코딩해 자를 때의 표본화율과 가장 긴 조각 길이(초).
 const targetSampleRate = 16000;

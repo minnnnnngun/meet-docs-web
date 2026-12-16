@@ -16,6 +16,7 @@ import '../meeting_actions.dart';
 import '../model/meeting_model.dart';
 import '../provider/meeting_provider.dart';
 import '../../processing/processing_provider.dart';
+import '../export/hwp_filler.dart';
 import '../export/minutes_download.dart';
 import '../export/minutes_exporter.dart';
 import 'fixed_meeting_minutes.dart';
@@ -31,6 +32,7 @@ class DetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final meetingAsync = ref.watch(meetingDetailProvider(meetingId));
+    warmUpHwp(); // HWP 다운로드를 바로 할 수 있게 엔진을 미리 받아 둔다.
 
     final textTheme = Theme.of(context).textTheme;
     return WorkspaceScaffold(
@@ -55,6 +57,18 @@ class DetailScreen extends ConsumerWidget {
                   meeting.formattedDate,
                   style: TextStyle(color: WorkspaceColors.muted),
                 ),
+                if (processingTimeLabel(meeting.timings) case final label?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      label,
+                      key: const ValueKey('processing-time'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: WorkspaceColors.muted,
+                      ),
+                    ),
+                  ),
                 if (meeting.participants != null &&
                     meeting.participants!.isNotEmpty)
                   Padding(

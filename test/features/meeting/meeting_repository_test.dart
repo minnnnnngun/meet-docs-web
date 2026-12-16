@@ -100,6 +100,16 @@ void main() {
 
   test('saveTranscript: rawText와 길이를 저장하고 analyzing으로 바꾼다', () async {
     final id = await seedMeeting();
+    await repo.saveTranscript(
+      id,
+      '원문',
+      durationSec: 120,
+      transcribeSec: 42,
+      chunks: 3,
+    );
+    await repo.saveAgenda(id, const [], analyzeSec: 9);
+    final m = await repo.watch(id).first;
+    expect(m.timings, {'transcribeSec': 42, 'chunks': 3, 'analyzeSec': 9});
     await repo.saveTranscript(id, '원문', durationSec: 120);
     final d = (await db.doc('meetings/$id').get()).data()!;
     expect(d['rawText'], '원문');
