@@ -5,6 +5,7 @@
 //   스트리밍으로 줄인다). 정리 글을 finalMessage()까지 기다리지 않고 생기는 대로
 //   브라우저에 보낸다(events.onDelta → handler의 NDJSON 스트림). 빠른 모드가 실패해
 //   일반 속도로 다시 할 때는 onReset으로 보낸 글을 버리게 알린다.
+// v4 (2026-12-16): 실제로 쓴 속도를 onSpeed로 알려, 앱이 회의별로 기록하게 한다.
 import Anthropic from "@anthropic-ai/sdk";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { handle } from "./handler";
@@ -86,12 +87,16 @@ export default {
         };
         // 빠른 모드(같은 모델, 출력 속도만 빠름)로 먼저 하고, 실패하면 일반 속도로 한 번 더.
         let message;
+        let fast = true;
         try {
           message = await run(true);
         } catch {
           events?.onReset(); // 빠른 모드에서 보낸 글은 버리고 처음부터 다시 쓴다.
+          fast = false;
           message = await run(false);
         }
+        // 응답이 알려 준 속도를 우선한다(빠른 모드를 청해도 일반 속도로 처리될 수 있다).
+        events?.onSpeed?.(message.usage?.speed ?? (fast ? "fast" : "standard"));
         if (message.stop_reason === "refusal") throw new Error("refused");
         if (message.stop_reason === "max_tokens") throw new Error("truncated");
         const text = message.content

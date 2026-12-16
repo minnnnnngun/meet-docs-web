@@ -1,3 +1,4 @@
+// v4 (2026-12-16): 스키마에서 speakerPoints(발언자별 정리)를 뺐다.
 // v3 (2026-12-16): 정리 결과 스키마의 목록 필드에 개수 상한을 두었다.
 import 'package:firebase_ai/firebase_ai.dart';
 
@@ -58,7 +59,6 @@ class FirebaseAiClient implements AiClient {
         'agenda': Schema.string(),
         'content': Schema.string(nullable: true),
         'discussions': _strings(maxDiscussions),
-        'speakerPoints': _strings(maxSpeakerPoints),
         'decision': Schema.string(nullable: true),
         'actionItems': _strings(maxActionItems),
       },
@@ -90,7 +90,18 @@ class FirebaseAiClient implements AiClient {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
-  }) => _call(_analyzer, [
+    void Function(String engine)? onEngine,
+  }) {
+    onEngine?.call('gemini');
+    return _analyzeCall(rawText, sectionTitles, participants, terms);
+  }
+
+  Future<String> _analyzeCall(
+    String rawText,
+    List<String> sectionTitles,
+    List<String> participants,
+    List<String> terms,
+  ) => _call(_analyzer, [
     Content.text(
       analyzePrompt(
         rawText,

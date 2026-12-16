@@ -1,3 +1,4 @@
+// v4 (2026-12-16): 음성 형식·정리한 곳 기록 테스트.
 // v3 (2026-12-16): 압축이 끝난 조각부터 받아쓰기, 동시 처리 4개, 정리 중간 결과 알림 테스트.
 import 'dart:async';
 import 'dart:typed_data';
@@ -57,10 +58,12 @@ class FakeAi implements AiClient {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   }) async {
     lastParticipants = participants;
     lastAnalyzeTerms = terms;
     onPartial?.call('[{');
+    onEngine?.call('claude');
     return analysis;
   }
 }
@@ -464,6 +467,15 @@ void main() {
   test('동시 받아쓰기 수 기본값은 4', () {
     expect(transcribeConcurrency, 4);
   });
+
+  test('보낸 음성 형식과 정리한 곳을 회의에 남긴다', () async {
+    final id = await newMeeting();
+    await processor(
+      chunks(2),
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+    final m = await repo.watch(id).first;
+    expect(m.processing, {'audio': 'wav', 'analyzer': 'claude'});
+  });
 }
 
 class _GateAi implements AiClient {
@@ -491,6 +503,7 @@ class _GateAi implements AiClient {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   }) async => '[{"agenda": "x"}]';
 }
 
@@ -518,6 +531,7 @@ class _OggRejectingAi implements AiClient {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   }) => inner.analyzeRaw(
     rawText,
     sectionTitles,

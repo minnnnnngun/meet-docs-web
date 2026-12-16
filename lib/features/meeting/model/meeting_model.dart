@@ -36,6 +36,9 @@ class Meeting {
   /// chunks(받아쓴 조각 수). 속도 개선 근거로 쓴다.
   final Map<String, int> timings;
 
+  /// 처리 방식: audio(opus | wav | original, 여럿이면 +로 이음), analyzer(claude-fast | claude | gemini).
+  final Map<String, String> processing;
+
   /// 참석자 이름 목록(쉼표로 저장된 [participants]를 나눈 것).
   List<String> get participantList => (participants ?? '')
       .split(',')
@@ -64,6 +67,7 @@ class Meeting {
     this.recorder,
     this.hwpExtra = const {},
     this.timings = const {},
+    this.processing = const {},
     this.updatedAt,
     this.agendaItems = const [],
   });
@@ -101,6 +105,11 @@ class Meeting {
         if (d['timings'] case final Map<String, dynamic> m)
           for (final e in m.entries)
             if (e.value is num) e.key: (e.value as num).toInt(),
+      },
+      processing: {
+        if (d['processing'] case final Map<String, dynamic> m)
+          for (final e in m.entries)
+            if (e.value is String) e.key: e.value as String,
       },
       createdAt: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       // 필드는 있는데 비어 있으면 서버 시각을 기다리는 중(방금 쓴 것) — 지금으로 본다.
@@ -151,6 +160,7 @@ class Meeting {
     recorder: recorder ?? this.recorder,
     hwpExtra: hwpExtra ?? this.hwpExtra,
     timings: timings,
+    processing: processing,
     createdAt: createdAt,
     updatedAt: updatedAt,
     agendaItems: agendaItems ?? this.agendaItems,
@@ -303,4 +313,20 @@ String? processingTimeLabel(Map<String, int> t) {
     if (t['analyzeSec'] case final s?) '정리 ${_secLabel(s)}',
   ];
   return parts.isEmpty ? null : '처리 시간: ${parts.join(' · ')}';
+}
+
+/// "정리: Claude(빠른 모드) · 음성: Opus 압축". 기록이 없으면 null.
+String? processingInfoLabel(Map<String, String> p) {
+  const analyzers = {
+    'claude-fast': 'Claude(빠른 모드)',
+    'claude': 'Claude',
+    'gemini': 'Gemini',
+  };
+  const audios = {'opus': 'Opus 압축', 'wav': 'WAV', 'original': '원본 파일'};
+  final parts = [
+    if (p['analyzer'] case final a?) '정리: ${analyzers[a] ?? a}',
+    if (p['audio'] case final a? when a.isNotEmpty)
+      '음성: ${a.split('+').map((x) => audios[x] ?? x).join('·')}',
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }

@@ -41,10 +41,12 @@ class FallbackTranscription implements AiClient {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   }) => general.analyzeRaw(
     rawText,
     sectionTitles,
     participants: participants,
     terms: terms,
+    onEngine: onEngine,
   );
 }

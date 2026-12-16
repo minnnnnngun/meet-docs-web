@@ -68,7 +68,7 @@ void main() {
     expect(a.completedItems, isEmpty);
   });
 
-  test('논의 내용과 발언은 상한까지만 읽고, 할 일은 자르지 않는다', () {
+  test('논의 내용은 상한까지만 읽고, 발언자별 정리는 버리고, 할 일은 자르지 않는다', () {
     final items = parseAgenda(
       '[{"agenda":"a","discussions":["1","2","3","4","5","6","7"],'
       '"speakerPoints":["a","b","c","d","e","f","g","h","i","j"],'
@@ -76,7 +76,7 @@ void main() {
     );
     final a = items.single;
     expect(a.discussions, ['1', '2', '3', '4', '5']);
-    expect(a.speakerPoints, hasLength(8));
+    expect(a.speakerPoints, isEmpty);
     expect(a.actionItems, hasLength(6));
   });
 }

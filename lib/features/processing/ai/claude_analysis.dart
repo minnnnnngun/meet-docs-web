@@ -1,3 +1,4 @@
+// v4 (2026-12-16): 실제로 정리한 곳(claude-fast | claude | gemini)을 onEngine으로 알린다.
 // v3 (2026-12-16): 워커에 stream: true로 요청해 정리 글을 생기는 대로 받고(NDJSON),
 //   onPartial로 화면에 알린다. 예전 워커처럼 JSON 한 번에 오면 그대로 읽는다.
 //   스트림이 오류로 끝나거나 끊기면 예전처럼 Gemini로 정리한다.
@@ -52,6 +53,7 @@ class ClaudeFirstAnalysis implements AiClient {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   }) async {
     if (enabled && workerUrl.isNotEmpty) {
       try {
@@ -63,6 +65,7 @@ class ClaudeFirstAnalysis implements AiClient {
             terms: terms,
           ),
           onPartial,
+          onEngine,
         ).timeout(_timeout);
         if (text != null) return text;
       } catch (e) {
@@ -75,6 +78,7 @@ class ClaudeFirstAnalysis implements AiClient {
       sectionTitles,
       participants: participants,
       terms: terms,
+      onEngine: onEngine,
     );
   }
 
@@ -83,6 +87,7 @@ class ClaudeFirstAnalysis implements AiClient {
   Future<String?> _claude(
     String prompt,
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   ) async {
     final token = await idToken();
     if (token == null) return null;
@@ -102,7 +107,9 @@ class ClaudeFirstAnalysis implements AiClient {
     if (!type.contains('ndjson')) {
       final body = await res.stream.bytesToString();
       final text = (jsonDecode(body) as Map)['text'];
-      return text is String && text.trim().isNotEmpty ? text : null;
+      if (text is! String || text.trim().isEmpty) return null;
+      onEngine?.call('claude');
+      return text;
     }
 
     final buf = StringBuffer();
@@ -123,7 +130,9 @@ class ClaudeFirstAnalysis implements AiClient {
         onPartial?.call('');
       } else if (msg['done'] == true) {
         final text = msg['text'];
-        return text is String && text.trim().isNotEmpty ? text : null;
+        if (text is! String || text.trim().isEmpty) return null;
+        onEngine?.call(msg['speed'] == 'fast' ? 'claude-fast' : 'claude');
+        return text;
       } else if (msg['error'] != null) {
         debugPrint('Claude 정리 실패: ${msg['error']}');
         return null;

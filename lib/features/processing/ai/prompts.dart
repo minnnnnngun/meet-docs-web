@@ -1,6 +1,8 @@
 // v3 (2026-12-16): Claude가 쓰는 양을 줄여 정리를 빠르게 한다. 다섯 필드(content·discussions·
 //   speakerPoints·decision·actionItems)는 모두 화면·내보내기·할 일에 쓰여 그대로 두고,
 //   길이와 개수 상한(agendaLimits)을 지시에 넣었다.
+// v4 (2026-12-16): 발언자별 정리(speakerPoints)를 만들지 않게 했다. 지시에서 필드를 빼고,
+//   "이름: 발언" 형식 목록도 쓰지 말라고 한다(결과 읽기에서도 버린다).
 import '../../template/model/template_model.dart';
 
 /// 안건 하나에 쓰는 목록 개수 상한(정리 지시와 결과 읽기에 함께 쓴다).
@@ -95,15 +97,14 @@ String analyzePrompt(
   buf
     ..writeln()
     ..writeln('각 항목 필드: agenda(안건 제목), content(요약), discussions(논의 내용 목록),')
-    ..writeln('speakerPoints(화자별 주요 발언 목록), decision(결론, 없으면 null),')
-    ..writeln('actionItems(앞으로 할 일 목록).')
+    ..writeln('decision(결론, 없으면 null), actionItems(앞으로 할 일 목록).')
+    ..writeln(
+      '발언자별 정리는 하지 마세요. speakerPoints 필드를 만들지 말고, discussions도 "이름: 발언"처럼 사람별로 나누지 말고 논의된 내용 중심으로 쓰세요.',
+    )
     ..writeln()
     ..writeln('분량 (짧고 핵심만):')
     ..writeln('- content: 1~2문장.')
     ..writeln('- discussions: 최대 $maxDiscussions개, 항목마다 한 문장.')
-    ..writeln(
-      '- speakerPoints: 화자당 1~2개, 전체 최대 $maxSpeakerPoints개, "이름: 발언 요지" 한 문장.',
-    )
     ..writeln('- decision: 한 문장(없으면 null).')
     ..writeln('- actionItems: 최대 $maxActionItems개, 짧은 명사형 문장.')
     ..writeln('- 같은 내용을 여러 필드에 되풀이하지 마세요.')
@@ -112,7 +113,7 @@ String analyzePrompt(
     ..writeln('할 일·한 일 규칙 (반드시 지키세요):')
     ..writeln('- 앞으로 할 일은 actionItems에만 넣으세요.')
     ..writeln(
-      '- content, discussions, speakerPoints, decision에는 "할 일:", "한 일:", "해야 할 일", "완료한 일" 같은 목록이나 문장을 쓰지 마세요.',
+      '- content, discussions, decision에는 "할 일:", "한 일:", "해야 할 일", "완료한 일" 같은 목록이나 문장을 쓰지 마세요.',
     )
     ..writeln(
       '- 이미 끝낸 일(한 일)은 따로 정리하지 마세요. 논의에 꼭 필요하면 논의 내용 안에서 한 문장으로만 언급하세요.',

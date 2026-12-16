@@ -261,4 +261,16 @@ void main() {
       '처리 시간: 받아쓰기 1분 20초(조각 4개) · 정리 35초',
     );
   });
+
+  test('처리 방식 표시', () {
+    expect(processingInfoLabel(const {}), isNull);
+    expect(
+      processingInfoLabel(const {'analyzer': 'claude-fast', 'audio': 'opus'}),
+      '정리: Claude(빠른 모드) · 음성: Opus 압축',
+    );
+    expect(
+      processingInfoLabel(const {'analyzer': 'gemini', 'audio': 'opus+wav'}),
+      '정리: Gemini · 음성: Opus 압축·WAV',
+    );
+  });
 }

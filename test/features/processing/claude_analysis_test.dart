@@ -25,6 +25,7 @@ class _Gemini implements AiClient {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   }) async {
     analyzeCalls++;
     return 'gemini-json';
@@ -114,7 +115,7 @@ void main() {
           {'reset': true},
           {'t': '[{"agenda":"a"}'},
           {'t': ']'},
-          {'done': true, 'text': '[{"agenda":"a"}]'},
+          {'done': true, 'text': '[{"agenda":"a"}]', 'speed': 'fast'},
         ].map((m) => '${jsonEncode(m)}\n');
         return http.StreamedResponse(
           Stream.fromIterable(lines.map(utf8.encode)),
@@ -124,7 +125,14 @@ void main() {
       }),
     );
     final seen = <String>[];
-    final out = await ai.analyzeRaw('원문', const [], onPartial: seen.add);
+    String? engine;
+    final out = await ai.analyzeRaw(
+      '원문',
+      const [],
+      onPartial: seen.add,
+      onEngine: (e) => engine = e,
+    );
+    expect(engine, 'claude-fast');
     expect(out, '[{"agenda":"a"}]');
     expect(body['stream'], isTrue);
     expect(seen, contains(''));

@@ -1,9 +1,10 @@
+// v4 (2026-12-16): 발언자별 정리(speakerPoints)는 읽지 않는다.
 // v3 (2026-12-16): 논의 내용·발언 목록을 정리 지시의 개수 상한까지만 읽는다.
 import 'dart:convert';
 
 import '../../meeting/model/meeting_model.dart';
 import '../../meeting/model/task_lines.dart';
-import 'prompts.dart' show maxDiscussions, maxSpeakerPoints;
+import 'prompts.dart' show maxDiscussions;
 import 'errors.dart';
 
 export 'errors.dart';
@@ -40,10 +41,8 @@ List<AgendaItem> parseAgenda(String raw) {
           strList(m['discussions']),
           moved,
         ).take(maxDiscussions).toList();
-        final speakerPoints = stripTaskLines(
-          strList(m['speakerPoints']),
-          moved,
-        ).take(maxSpeakerPoints).toList();
+        // v4: 발언자별 정리는 쓰지 않는다. 와도 버리되, 섞인 할 일 줄만 할 일로 옮긴다.
+        stripTaskLines(strList(m['speakerPoints']), moved);
         final content = stripTaskText(m['content']?.toString(), moved);
         final decision = stripTaskText(m['decision']?.toString(), moved);
         for (final t in moved) {
@@ -54,7 +53,6 @@ List<AgendaItem> parseAgenda(String raw) {
           order: i,
           content: content,
           discussions: discussions,
-          speakerPoints: speakerPoints,
           decision: decision,
           actionItems: actions,
           actionChecked: List.filled(actions.length, false),

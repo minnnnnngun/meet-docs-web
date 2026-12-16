@@ -1,3 +1,4 @@
+// v4 (2026-12-16): 스트림 끝 신호에 실제로 쓴 속도(speed: fast | standard)를 함께 보낸다.
 // v3 (2026-12-16): 요청에 stream: true가 있으면 정리 글을 생기는 대로 NDJSON으로 보낸다
 //   (streamed). 인증·CORS·크기 제한은 그대로이고, stream이 없으면 예전처럼 JSON 한 번.
 /** 요청 처리(외부 의존성은 Deps로 받아서 테스트에서 바꿔 끼운다). */
@@ -17,6 +18,8 @@ export interface Deps {
 export interface StreamEvents {
   onDelta(text: string): void;
   onReset(): void;
+  /** 실제로 쓴 속도(fast | standard). 끝 신호에 실어 보낸다. */
+  onSpeed?(speed: string): void;
 }
 
 /** 30분 회의 원문은 수만 자 — 그보다 훨씬 큰 요청은 비용을 막기 위해 거절한다. */
@@ -91,11 +94,15 @@ function streamed(prompt: string, deps: Deps, headers: Record<string, string>) {
 
   (async () => {
     try {
+      let speed: string | undefined;
       const text = await deps.analyze(prompt, {
         onDelta: (t) => void send({ t }),
         onReset: () => void send({ reset: true }),
+        onSpeed: (s) => {
+          speed = s;
+        },
       });
-      await send({ done: true, text });
+      await send({ done: true, text, ...(speed ? { speed } : {}) });
     } catch (e) {
       console.error("claude failed", e);
       await send({ error: "claude failed" });

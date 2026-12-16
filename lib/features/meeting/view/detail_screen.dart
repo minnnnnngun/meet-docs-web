@@ -57,7 +57,11 @@ class DetailScreen extends ConsumerWidget {
                   meeting.formattedDate,
                   style: TextStyle(color: WorkspaceColors.muted),
                 ),
-                if (processingTimeLabel(meeting.timings) case final label?)
+                if ([
+                      processingTimeLabel(meeting.timings),
+                      processingInfoLabel(meeting.processing),
+                    ].nonNulls.join(' · ')
+                    case final label when label.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(

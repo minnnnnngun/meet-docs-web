@@ -55,7 +55,8 @@ void main() {
   test('정리 지시에 분량 상한을 넣는다', () {
     final p = analyzePrompt('원문', const []);
     expect(p, contains('discussions: 최대 5개'));
-    expect(p, contains('전체 최대 8개'));
+    expect(p, contains('발언자별 정리는 하지 마세요'));
+    expect(p, isNot(contains('speakerPoints(')));
     expect(p, contains('actionItems: 최대 5개'));
   });
 }

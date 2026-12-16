@@ -37,6 +37,7 @@ service cloud.firestore {
         && maxLen(d, 'recorder', 200)
         && maxLen(d, 'hwpExtra', 60)
         && maxLen(d, 'timings', 10)
+        && maxLen(d, 'processing', 10)
         && maxLen(d, 'rawText', 400000);
     }
 

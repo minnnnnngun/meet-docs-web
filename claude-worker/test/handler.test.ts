@@ -79,6 +79,7 @@ describe("handle", () => {
           ev?.onDelta("[{");
           ev?.onReset();
           ev?.onDelta('[{"agenda":"a"}]');
+          ev?.onSpeed?.("fast");
           return '[{"agenda":"a"}]';
         },
       }),
@@ -90,7 +91,7 @@ describe("handle", () => {
       { t: "[{" },
       { reset: true },
       { t: '[{"agenda":"a"}]' },
-      { done: true, text: '[{"agenda":"a"}]' },
+      { done: true, text: '[{"agenda":"a"}]', speed: "fast" },
     ]);
   });
 

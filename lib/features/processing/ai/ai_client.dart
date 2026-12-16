@@ -11,11 +11,13 @@ abstract class AiClient {
   });
 
   /// 정리 결과 JSON 텍스트(parseAgenda로 읽는다).
+  /// [onEngine]: 실제로 정리한 곳(claude-fast | claude | gemini).
   Future<String> analyzeRaw(
     String rawText,
     List<String> sectionTitles, {
     List<String> participants = const [],
     List<String> terms = const [],
     void Function(String text)? onPartial,
+    void Function(String engine)? onEngine,
   });
 }

@@ -1,3 +1,5 @@
+// v4 (2026-12-16): 회의마다 실제로 보낸 음성 형식(processing.audio)과 정리한 곳
+//   (processing.analyzer: claude-fast | claude | gemini)을 남긴다.
 // v2 (2026-12-16): 압축(Opus) 조각을 AI가 읽지 못하면 그 조각을 WAV로 다시 보내고,
 //   이후 조각도 WAV로 보낸다(_transcribeChunk).
 // v3 (2026-12-16): 조각이 압축되는 대로(audio.pending) 받아쓰기를 시작한다. 동시 처리 수·
@@ -60,12 +62,15 @@ class MeetingProcessor {
     var done = 0;
     // 한 조각이 끝내 실패하면 남은 조각은 새로 시작하지 않는다(한도 낭비 방지).
     var stopped = false;
+    final formats = <String>{}; // 실제로 보낸 음성 형식(기록용).
     Future<void> worker() async {
       while (next < total && !stopped) {
         final i = next++;
         try {
           final chunk = await audio.pending[i]; // 압축이 끝나기를 기다린다.
-          parts[i] = await _withRetry(() => _transcribeChunk(chunk, terms));
+          parts[i] = await _withRetry(
+            () => _transcribeChunk(chunk, terms, formats),
+          );
         } catch (_) {
           stopped = true;
           rethrow;
@@ -88,6 +93,7 @@ class MeetingProcessor {
       durationSec: audio.durationSec,
       transcribeSec: watch.elapsed.inSeconds,
       chunks: total,
+      audioFormat: (formats.toList()..sort()).join('+'),
     );
     await _analyze(meetingId, rawText, sectionTitles, participants, terms);
   });
@@ -95,13 +101,27 @@ class MeetingProcessor {
   /// 압축 조각을 AI가 거절한 적이 있으면 true — 이후로는 처음부터 WAV로 보낸다.
   bool _compressedRejected = false;
 
-  Future<String> _transcribeChunk(AudioChunk chunk, List<String> terms) async {
+  /// [formats]에 실제로 보낸 형식을 남긴다: opus(압축), wav, original(원본 파일).
+  Future<String> _transcribeChunk(
+    AudioChunk chunk,
+    List<String> terms,
+    Set<String> formats,
+  ) async {
     final fallback = chunk.fallback;
     if (fallback != null && _compressedRejected) {
+      formats.add('wav');
       return _ai.transcribe(await fallback(), terms: terms);
     }
     try {
-      return await _ai.transcribe(chunk, terms: terms);
+      final text = await _ai.transcribe(chunk, terms: terms);
+      formats.add(
+        fallback != null
+            ? 'opus'
+            : chunk.mimeType == 'audio/wav'
+            ? 'wav'
+            : 'original',
+      );
+      return text;
     } on RateLimitException {
       rethrow;
     } on UserFacingException {
@@ -110,6 +130,7 @@ class MeetingProcessor {
       if (fallback == null) rethrow;
       debugPrint('압축 음성 받아쓰기 실패, WAV로 다시 보냄: $e');
       _compressedRejected = true;
+      formats.add('wav');
       return _ai.transcribe(await fallback(), terms: terms);
     }
   }
@@ -135,6 +156,7 @@ class MeetingProcessor {
   ) async {
     final watch = Stopwatch()..start();
     final show = onAnalysisText;
+    String? engine;
     try {
       final json = await _withRetry(
         () => _ai.analyzeRaw(
@@ -143,12 +165,14 @@ class MeetingProcessor {
           participants: participants,
           terms: terms,
           onPartial: show == null ? null : (t) => show(meetingId, t),
+          onEngine: (e) => engine = e,
         ),
       );
       await _repo.saveAgenda(
         meetingId,
         parseAgenda(json),
         analyzeSec: watch.elapsed.inSeconds,
+        analyzer: engine,
       );
     } finally {
       show?.call(meetingId, null); // 저장한 뒤에 지워야 화면이 깜빡이지 않는다.

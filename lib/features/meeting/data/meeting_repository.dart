@@ -142,11 +142,13 @@ class MeetingRepository {
     int? durationSec,
     int? transcribeSec,
     int? chunks,
+    String? audioFormat,
   }) => _meetings.doc(id).update({
     'rawText': rawText,
     'durationSec': ?durationSec,
     'timings.transcribeSec': ?transcribeSec,
     'timings.chunks': ?chunks,
+    'processing.audio': ?audioFormat,
     'status': MeetingStatus.analyzing.name,
     ..._touch,
   });
@@ -162,6 +164,7 @@ class MeetingRepository {
     String id,
     List<AgendaItem> items, {
     int? analyzeSec,
+    String? analyzer,
   }) async {
     final old = await _items(id).get();
     final batch = _db.batch();
@@ -175,6 +178,7 @@ class MeetingRepository {
       'status': MeetingStatus.completed.name,
       'error': FieldValue.delete(),
       'timings.analyzeSec': ?analyzeSec,
+      'processing.analyzer': ?analyzer,
       ..._touch,
     });
     await batch.commit();
