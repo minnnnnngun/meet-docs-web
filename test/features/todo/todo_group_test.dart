@@ -1,10 +1,16 @@
 // v6 (2026-12-16): 새 파일. 남은 할 일을 회의별로 묶어 보여 주는 테스트.
+// v7 (2026-12-16): 회의록 버튼 위치와 '모두 완료'(되돌리기) 테스트를 더했다.
+import 'dart:async';
+
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:meet_docs_web/core/theme/workspace_theme.dart';
+import 'package:meet_docs_web/features/meeting/data/meeting_repository.dart';
 import 'package:meet_docs_web/features/meeting/provider/meeting_provider.dart';
+import 'package:meet_docs_web/features/processing/processing_provider.dart';
 import 'package:meet_docs_web/features/todo/model/todo_entry.dart';
 import 'package:meet_docs_web/features/todo/view/todo_screen.dart';
 
@@ -68,5 +74,89 @@ void main() {
     await tester.tap(find.text('M1 회의'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('할일1'), findsOneWidget);
+  });
+
+  Future<FakeFirebaseFirestore> pumpWith(
+    WidgetTester tester,
+    Stream<List<TodoEntry>> todos,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = FakeFirebaseFirestore();
+    await db.doc('meetings/M1').set({'title': 'M1 회의'});
+    await db.doc('meetings/M1/agendaItems/a').set({
+      'agenda': '안건',
+      'order': 0,
+      'actionItems': ['t0', 't1'],
+      'actionChecked': [false, false],
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          todosProvider.overrideWith((ref) => todos),
+          meetingRepositoryProvider.overrideWithValue(
+            MeetingRepository(db, () => 'member@example.com'),
+          ),
+        ],
+        child: MaterialApp.router(
+          theme: workspaceTheme(),
+          routerConfig: GoRouter(
+            initialLocation: '/todo',
+            routes: [
+              GoRoute(path: '/todo', builder: (_, _) => const TodoScreen()),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    return db;
+  }
+
+  TodoEntry item(int i, {bool checked = false}) => TodoEntry(
+    meetingId: 'M1',
+    meetingTitle: 'M1 회의',
+    meetingCreatedAt: DateTime(2026, 12, 1),
+    agendaItemId: 'a',
+    agenda: '안건',
+    index: i,
+    text: 't$i',
+    checked: checked,
+  );
+
+  testWidgets('회의록·모두 완료 버튼은 제목 줄 오른쪽 끝에 붙는다', (tester) async {
+    await pumpWith(tester, Stream.value([item(0), item(1)]));
+    final row = tester.getRect(
+      find.byKey(const ValueKey('todo-group-toggle-M1')),
+    );
+    final button = tester.getRect(find.widgetWithText(TextButton, '회의록'));
+    expect(row.right - button.right, lessThan(4));
+  });
+
+  testWidgets('모두 완료: 회의의 할 일을 한 번에 체크하고, 되돌릴 수 있다', (tester) async {
+    final todos = StreamController<List<TodoEntry>>();
+    addTearDown(todos.close);
+    todos.add([item(0), item(1)]);
+    final db = await pumpWith(tester, todos.stream);
+    await tester.tap(find.byKey(const ValueKey('todo-group-check-all-M1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // 다 끝내면 묶음이 목록에서 사라진다. 그래도 되돌리기는 된다.
+    todos.add([item(0, checked: true), item(1, checked: true)]);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('todo-group-M1')), findsNothing);
+    var doc = await db.doc('meetings/M1/agendaItems/a').get();
+    expect(doc['actionChecked'], [true, true]);
+    expect(find.text('할 일 2개를 완료했어요'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // 알림이 다 나타날 때까지
+    await tester.tap(find.text('되돌리기'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    doc = await db.doc('meetings/M1/agendaItems/a').get();
+    expect(doc['actionChecked'], [false, false]);
   });
 }

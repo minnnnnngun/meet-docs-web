@@ -1,3 +1,5 @@
+// v7 (2026-12-16): 회의 묶음 제목 줄의 버튼을 오른쪽 끝에 붙이고, 묶음의 할 일을 한 번에 끝내는
+//   '모두 완료'(되돌리기 가능)를 더했다. 펼침 상태는 사용자가 누르기 전까지 순서(최근 3개)를 따른다.
 // v6 (2026-12-16): 남은 할 일을 회의별로 묶어 최근 회의부터 보여 준다. 묶음은 접고 펼 수 있고
 //   (최근 3개 회의만 펼쳐 둠), 제목 옆에 남은 개수를 보여 준다.
 import 'package:flutter/material.dart';
@@ -9,6 +11,7 @@ import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/meeting_chip.dart';
 import '../../../shared/widgets/sidebar.dart';
 import '../../../shared/widgets/motion.dart';
+import '../../meeting/data/meeting_repository.dart';
 import '../../meeting/meeting_actions.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../model/todo_entry.dart';
@@ -353,7 +356,38 @@ class _MeetingGroup extends StatefulWidget {
 }
 
 class _MeetingGroupState extends State<_MeetingGroup> {
-  late bool _open = widget.initiallyOpen;
+  /// 사용자가 직접 접거나 편 상태(누르기 전엔 null — 목록 순서를 따른다).
+  bool? _userOpen;
+  bool _busy = false;
+
+  bool get _open => _userOpen ?? widget.initiallyOpen;
+
+  Future<void> _checkAll(BuildContext context, WidgetRef ref) async {
+    final entries = [...widget.group.entries];
+    final messenger = ScaffoldMessenger.of(context);
+    // 다 체크하면 이 묶음이 목록에서 사라지므로, 되돌리기용 저장소를 미리 잡아 둔다.
+    final repo = ref.read(meetingRepositoryProvider);
+    setState(() => _busy = true);
+    final done = await setTodosChecked(repo, entries, true);
+    if (mounted) setState(() => _busy = false);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            done == entries.length
+                ? '할 일 $done개를 완료했어요'
+                : '할 일 ${entries.length}개 중 $done개만 완료했어요',
+          ),
+          action: done == 0
+              ? null
+              : SnackBarAction(
+                  label: '되돌리기',
+                  onPressed: () => setTodosChecked(repo, entries, false),
+                ),
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +398,7 @@ class _MeetingGroupState extends State<_MeetingGroup> {
       children: [
         InkWell(
           key: ValueKey('todo-group-toggle-${g.meetingId}'),
-          onTap: () => setState(() => _open = !_open),
+          onTap: () => setState(() => _userOpen = !_open),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Row(
@@ -379,42 +413,65 @@ class _MeetingGroupState extends State<_MeetingGroup> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    g.title.trim().isEmpty ? '제목 없는 회의' : g.title,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: WorkspaceColors.ink,
-                    ),
+                // 제목·날짜·개수는 왼쪽에 붙이고, 남는 자리는 이 칸이 차지해 버튼을 오른쪽 끝으로 민다.
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          g.title.trim().isEmpty ? '제목 없는 회의' : g.title,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: WorkspaceColors.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '${d.month}월 ${d.day}일',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: WorkspaceColors.muted,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: WorkspaceColors.primarySoft,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${g.entries.length}개 남음',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: WorkspaceColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  '${d.month}월 ${d.day}일',
-                  style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: WorkspaceColors.primarySoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '${g.entries.length}개 남음',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: WorkspaceColors.primary,
-                    ),
+                Consumer(
+                  builder: (context, ref, _) => TextButton.icon(
+                    key: ValueKey('todo-group-check-all-${g.meetingId}'),
+                    onPressed: _busy ? null : () => _checkAll(context, ref),
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.done_all_rounded, size: 18),
+                    label: const Text('모두 완료'),
                   ),
                 ),
-                const Spacer(),
                 TextButton(
                   onPressed: () => context.push('/detail/${g.meetingId}'),
                   child: const Text('회의록'),
@@ -448,6 +505,29 @@ class _MeetingGroupState extends State<_MeetingGroup> {
       ],
     );
   }
+}
+
+/// 할 일 여러 개를 한 번에 체크(또는 해제)한다. 성공한 개수를 돌려준다.
+Future<int> setTodosChecked(
+  MeetingRepository repo,
+  List<TodoEntry> entries,
+  bool checked,
+) async {
+  var done = 0;
+  // 같은 안건의 할 일은 한 문서를 고치므로 차례로 저장한다.
+  for (final e in entries) {
+    try {
+      await repo.setActionChecked(
+        e.meetingId,
+        e.agendaItemId,
+        e.index,
+        checked,
+        e.text,
+      );
+      done++;
+    } catch (_) {}
+  }
+  return done;
 }
 
 class _TodoRow extends ConsumerWidget {
