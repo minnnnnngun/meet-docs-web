@@ -1,3 +1,4 @@
+// v8 (2026-12-17): regroup(양식 바꿀 때 정리된 안건으로 다시 나누기).
 // v3 (2026-12-16): Claude가 쓰는 중인 정리 글을 회의별로 담는 analysisPreviewProvider를 더했다.
 import 'dart:typed_data';
 
@@ -142,6 +143,25 @@ class ProcessingNotifier extends Notifier<Set<String>> {
         .reanalyze(
           meetingId,
           rawText,
+          sectionTitles,
+          participants: participants,
+          terms: await _terms(),
+        ),
+  );
+
+  /// 양식을 바꿀 때: 정리된 안건을 새 양식에 맞춰 다시 나눈다.
+  Future<void> regroup(
+    String meetingId,
+    List<AgendaItem> items,
+    List<String> sectionTitles, {
+    List<String> participants = const [],
+  }) => _run(
+    meetingId,
+    () async => ref
+        .read(meetingProcessorProvider)
+        .regroup(
+          meetingId,
+          items,
           sectionTitles,
           participants: participants,
           terms: await _terms(),

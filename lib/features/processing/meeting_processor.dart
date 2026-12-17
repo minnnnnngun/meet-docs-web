@@ -1,3 +1,4 @@
+// v8 (2026-12-17): regroup — 양식을 바꿀 때 원문 대신 정리된 안건을 새 제목에 맞춰 다시 나눈다.
 // v6 (2026-12-16): 길이와 상관없이 조각이 2개 이상이면 앞부분을 먼저 정리한다(사용자 요청).
 //   받아쓰기가 한 차례에 끝나는 회의는 조각 절반에서 나눈다.
 // v5 (2026-12-16): 받아쓰기가 여러 차례 도는 긴 회의는 앞부분이 받아써지는 대로 먼저 정리하고,
@@ -15,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import '../meeting/data/meeting_repository.dart';
 import '../meeting/model/meeting_model.dart';
 import 'ai/agenda_merge.dart';
+import 'ai/prompts.dart';
 import 'ai/agenda_parser.dart';
 import 'ai/ai_client.dart';
 import 'ai/partial_agenda.dart';
@@ -239,6 +241,25 @@ class MeetingProcessor {
     await _repo.updateRawText(meetingId, rawText);
     await _repo.setAnalyzing(meetingId);
     await _analyze(meetingId, rawText, sectionTitles, participants, terms);
+  });
+
+  /// 정리된 안건을 새 양식의 안건 제목에 맞춰 다시 나눈다. 원문 전체 대신 정리된 안건을
+  /// 읽어서 빠르다. 원문은 건드리지 않는다.
+  Future<bool> regroup(
+    String meetingId,
+    List<AgendaItem> items,
+    List<String> sectionTitles, {
+    List<String> participants = const [],
+    List<String> terms = const [],
+  }) => _guard(meetingId, () async {
+    await _repo.setAnalyzing(meetingId);
+    await _analyze(
+      meetingId,
+      regroupSource(items),
+      sectionTitles,
+      participants,
+      terms,
+    );
   });
 
   /// [first]가 있으면(긴 회의) 앞부분 결과에 이어 [secondText](뒷부분)만 정리해 합친다.

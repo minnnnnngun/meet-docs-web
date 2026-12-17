@@ -1,3 +1,4 @@
+// v9 (2026-12-17): 기본·버서커끼리는 원문이 있어도 바로 바꾸는지 본다.
 // v7 (2026-12-16): 새 파일. 정리가 끝난 회의록에서 양식을 바꾸는 테스트.
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +13,7 @@ import 'package:meet_docs_web/features/template/model/template_model.dart';
 import 'package:meet_docs_web/features/template/provider/template_provider.dart';
 
 void main() {
-  testWidgets('원문이 없으면 다시 정리하지 않고 양식만 바꾼다', (tester) async {
+  testWidgets('기본 → 버서커는 원문이 있어도 다시 정리하지 않고 바로 바꾼다', (tester) async {
     final db = FakeFirebaseFirestore();
     final repo = MeetingRepository(db, () => 'member@example.com');
     final id = await repo.create(
@@ -20,6 +21,7 @@ void main() {
       audioFileName: 'a.mp3',
       sectionTitles: const [],
     );
+    await repo.updateRawText(id, '받아 둔 원문');
     final meeting = Meeting.fromFirestore(await db.doc('meetings/$id').get());
 
     await tester.pumpWidget(

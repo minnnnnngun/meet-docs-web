@@ -39,6 +39,8 @@ class FakeAi implements AiClient {
   List<String>? lastParticipants;
   List<String>? lastTranscribeTerms;
   List<String>? lastAnalyzeTerms;
+  String? lastAnalyzeText;
+  List<String>? lastSections;
   int transcribeCalls = 0;
   final Map<Uint8List, int> _index = {};
 
@@ -67,6 +69,8 @@ class FakeAi implements AiClient {
     List<AgendaItem> earlier = const [],
   }) async {
     analyzeCalls++;
+    lastAnalyzeText = rawText;
+    lastSections = sectionTitles;
     lastFirstPart = firstPart;
     lastParticipants = participants;
     lastAnalyzeTerms = terms;
@@ -318,6 +322,39 @@ void main() {
     expect(d['status'], 'completed');
     final items = await db.collection('meetings/$id/agendaItems').get();
     expect(items.docs.single['agenda'], '새 안건');
+  });
+
+  test('양식을 바꿀 때는 원문 대신 정리된 안건을 읽혀 새 제목에 맞춰 나누고, 원문은 그대로 둔다', () async {
+    final id = await newMeeting();
+    await processor(
+      chunks(1),
+    ).processAudio(id, Uint8List(1), 'a.mp3', const []);
+    final raw = (await meeting(id))['rawText'];
+    ai.analysis = '[{"agenda": "진행 상황"}]';
+    final calls = ai.transcribeCalls;
+
+    await processor(chunks(0)).regroup(
+      id,
+      [
+        AgendaItem(
+          agenda: '배포',
+          order: 0,
+          content: '다음 주 배포',
+          actionItems: ['서버 점검'],
+        ),
+      ],
+      const ['진행 상황'],
+    );
+
+    final d = await meeting(id);
+    expect(ai.transcribeCalls, calls);
+    expect(d['rawText'], raw);
+    expect(d['status'], 'completed');
+    expect(ai.lastSections, ['진행 상황']);
+    expect(ai.lastAnalyzeText, contains('다음 주 배포'));
+    expect(ai.lastAnalyzeText, contains('서버 점검'));
+    final items = await db.collection('meetings/$id/agendaItems').get();
+    expect(items.docs.single['agenda'], '진행 상황');
   });
 
   test('참석자를 안건 정리에 넘긴다', () async {

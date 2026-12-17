@@ -1,3 +1,4 @@
+// v8 (2026-12-17): regroupSource — 양식을 바꿀 때 정리된 안건을 원문 대신 읽힌다.
 // v3 (2026-12-16): Claude가 쓰는 양을 줄여 정리를 빠르게 한다. 다섯 필드(content·discussions·
 //   speakerPoints·decision·actionItems)는 모두 화면·내보내기·할 일에 쓰여 그대로 두고,
 //   길이와 개수 상한(agendaLimits)을 지시에 넣었다.
@@ -154,4 +155,31 @@ String analyzePrompt(
     ..writeln(rawText)
     ..writeln('"""');
   return buf.toString();
+}
+
+/// 양식을 바꿀 때 원문 대신 읽힐 글: 이미 정리된 안건 전체.
+String regroupSource(List<AgendaItem> items) {
+  final buf = StringBuffer()
+    ..writeln('(이 글은 회의 원문이 아니라 이미 정리된 회의록입니다.')
+    ..writeln(' 내용을 빠뜨리거나 새로 지어내지 말고, 아래 양식의 안건에 맞춰 옮겨 담으세요.)');
+  for (final it in items) {
+    buf
+      ..writeln()
+      ..writeln('## ${it.agenda}');
+    final content = it.content?.trim() ?? '';
+    if (content.isNotEmpty) buf.writeln(content);
+    for (final d in it.discussions) {
+      if (d.trim().isNotEmpty) buf.writeln('- ${d.trim()}');
+    }
+    final decision = it.decision?.trim() ?? '';
+    if (decision.isNotEmpty) buf.writeln('결론 — $decision');
+    final todos = it.actionItems.where((a) => a.trim().isNotEmpty).toList();
+    if (todos.isNotEmpty) {
+      buf.writeln('해야 할 일(actionItems로 옮기세요):');
+      for (final a in todos) {
+        buf.writeln('- ${a.trim()}');
+      }
+    }
+  }
+  return buf.toString().trim();
 }

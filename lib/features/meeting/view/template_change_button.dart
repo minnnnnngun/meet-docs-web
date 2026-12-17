@@ -1,3 +1,5 @@
+// v9 (2026-12-17): 기본·버서커·HWP 양식끼리는 다시 정리하지 않고 바로 바꾼다. 안건 제목이
+//   정해진 양식으로(또는 그런 양식에서) 바꿀 때는 원문 대신 정리된 안건을 새 제목에 맞춰 다시 나눈다.
 // v8 (2026-12-16): 양식 목록을 앱 색으로 다시 그렸다(어두운 화면에서 글자가 안 보였다).
 // v7 (2026-12-16): 새 파일. 정리가 끝난 회의록의 양식을 바꾼다.
 //   안건 칸이 달라지면 받아 둔 원문으로 다시 정리한다(받아쓰기는 다시 하지 않는다).
@@ -9,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/network/error_message.dart';
 import '../../../core/theme/workspace_theme.dart';
 import '../../../shared/widgets/app_modal.dart';
+import '../../processing/ai/prompts.dart';
 import '../../processing/processing_provider.dart';
 import '../../template/model/template_choice.dart';
 import '../../template/model/template_model.dart';
@@ -64,16 +67,30 @@ Future<void> changeMeetingTemplate(
   if (choice == null) return;
 
   final rawText = meeting.rawText?.trim() ?? '';
+  final items = meeting.agendaItems;
+  // 기본·버서커·HWP 양식은 안건을 자유롭게 정리해서, 이들끼리 바꿀 때는 다시 정리하지 않는다.
+  final sameKind =
+      analysisTitles(choice.sections).isEmpty &&
+      analysisTitles(meeting.sectionTitles).isEmpty;
+  final regroup =
+      !sameKind &&
+      !listEquals(choice.sections, meeting.sectionTitles) &&
+      items.isNotEmpty;
   final redo =
-      !listEquals(choice.sections, meeting.sectionTitles) && rawText.isNotEmpty;
-  if (redo) {
+      !sameKind &&
+      !regroup &&
+      !listEquals(choice.sections, meeting.sectionTitles) &&
+      rawText.isNotEmpty;
+  if (regroup || redo) {
     final ok = await showConfirmModal(
       context,
-      title: '이 양식으로 다시 정리할까요?',
-      message:
-          '받아 둔 원문으로 "${choice.name}"에 맞춰 다시 정리해요. 30초~1분쯤 걸려요.\n'
-          '회의록에서 직접 고친 내용은 새 정리로 바뀌어요.',
-      confirmLabel: '다시 정리',
+      title: '이 양식에 맞춰 다시 나눌까요?',
+      message: regroup
+          ? '지금 회의록 내용을 "${choice.name}"의 안건 제목에 맞춰 다시 나눠요. '
+                '원문을 처음부터 읽지 않아서 처음 정리보다 빨라요.\n'
+                '할 일의 체크 표시는 다시 나누면서 풀려요.'
+          : '받아 둔 원문으로 "${choice.name}"에 맞춰 다시 정리해요. 30초~1분쯤 걸려요.',
+      confirmLabel: '다시 나누기',
       icon: Icons.auto_awesome_outlined,
     );
     if (!ok || !context.mounted) return;
@@ -99,7 +116,7 @@ Future<void> changeMeetingTemplate(
     );
     return;
   }
-  if (!redo) {
+  if (!regroup && !redo) {
     messenger.showSnackBar(
       SnackBar(content: Text('양식을 "${choice.name}"(으)로 바꿨어요')),
     );
@@ -108,14 +125,22 @@ Future<void> changeMeetingTemplate(
   final participants = meeting.participantList.isNotEmpty
       ? meeting.participantList
       : choice.participants;
-  ref
-      .read(processingProvider.notifier)
-      .reanalyze(
-        meeting.id,
-        rawText,
-        choice.sections,
-        participants: participants,
-      );
+  final processing = ref.read(processingProvider.notifier);
+  if (regroup) {
+    processing.regroup(
+      meeting.id,
+      items,
+      choice.sections,
+      participants: participants,
+    );
+  } else {
+    processing.reanalyze(
+      meeting.id,
+      rawText,
+      choice.sections,
+      participants: participants,
+    );
+  }
   if (context.mounted) context.go('/result/${meeting.id}');
 }
 
