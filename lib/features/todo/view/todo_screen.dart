@@ -1,3 +1,4 @@
+// v10 (2026-12-21): 할 일 검색(할 일·안건·회의 제목). 검색 중에는 묶음과 지난 한 일을 모두 펼친다.
 // v7 (2026-12-16): 회의 묶음 제목 줄의 버튼을 오른쪽 끝에 붙이고, 묶음의 할 일을 한 번에 끝내는
 //   '모두 완료'(되돌리기 가능)를 더했다. 펼침 상태는 사용자가 누르기 전까지 순서(최근 3개)를 따른다.
 // v6 (2026-12-16): 남은 할 일을 회의별로 묶어 최근 회의부터 보여 준다. 묶음은 접고 펼 수 있고
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/workspace_theme.dart';
+import '../../../shared/search/text_search.dart';
 import '../../../shared/widgets/todo_check.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/meeting_chip.dart';
@@ -65,11 +67,29 @@ List<TodoGroup> groupByMeeting(Iterable<TodoEntry> entries) {
 /// 처음에 펼쳐 둘 최근 회의 묶음 수.
 const openTodoGroups = 3;
 
-class TodoScreen extends ConsumerWidget {
+/// 할 일 내용·안건·회의 제목에서 찾는다. 띄어 쓴 단어는 모두 들어 있어야 한다.
+List<TodoEntry> filterTodos(List<TodoEntry> todos, String query) {
+  final words = searchWords(query);
+  if (words.isEmpty) return todos;
+  return [
+    for (final t in todos)
+      if (containsAllWords('${t.text}\n${t.agenda}\n${t.meetingTitle}', words))
+        t,
+  ];
+}
+
+class TodoScreen extends ConsumerStatefulWidget {
   const TodoScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TodoScreen> createState() => _TodoScreenState();
+}
+
+class _TodoScreenState extends ConsumerState<TodoScreen> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
     final todosAsync = ref.watch(todosProvider);
 
     return WorkspaceScaffold(
@@ -97,9 +117,30 @@ class TodoScreen extends ConsumerWidget {
                   '회의에서 정해진 일을 확인하고, 끝낸 일에 표시하세요.',
                   style: TextStyle(fontSize: 15, color: WorkspaceColors.muted),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
+                TextField(
+                  key: const ValueKey('todo-search'),
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    hintText: '할 일, 안건, 회의 제목으로 검색',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: WorkspaceColors.line),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: WorkspaceColors.line),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: WorkspaceColors.ink),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 28),
                 todosAsync.when(
-                  data: (todos) => _Body(todos: todos),
+                  data: (todos) => _Body(todos: todos, query: _query),
                   loading: () => const _Body(todos: null),
                   error: (error, _) => ErrorRetryView(
                     error: error,
@@ -116,22 +157,34 @@ class TodoScreen extends ConsumerWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.todos});
+  const _Body({required this.todos, this.query = ''});
 
   /// null이면 불러오는 중.
   final List<TodoEntry>? todos;
+  final String query;
 
   @override
   Widget build(BuildContext context) {
     final todos = this.todos;
     final loading = todos == null;
-    final pending = [...?todos?.where((t) => !t.checked)];
-    final done = [...?todos?.where((t) => t.checked)];
+    final searching = searchWords(query).isNotEmpty;
+    final found = todos == null ? null : filterTodos(todos, query);
+    final pending = [...?found?.where((t) => !t.checked)];
+    final done = [...?found?.where((t) => t.checked)];
     final split = splitDone(done, DateTime.now());
     final meetings = {...?todos?.map((t) => t.meetingId)}.length;
+    // 위 숫자는 검색과 상관없이 전체를 센다.
     final stats = [
-      ('남은 할 일', pending.length, WorkspaceColors.ink),
-      ('한 일', done.length, WorkspaceColors.primary),
+      (
+        '남은 할 일',
+        [...?todos?.where((t) => !t.checked)].length,
+        WorkspaceColors.ink,
+      ),
+      (
+        '한 일',
+        [...?todos?.where((t) => t.checked)].length,
+        WorkspaceColors.primary,
+      ),
       ('회의', meetings, WorkspaceColors.ink),
     ];
     return Column(
@@ -181,15 +234,38 @@ class _Body extends StatelessWidget {
               style: TextStyle(color: WorkspaceColors.muted),
             ),
           )
+        else if (searching && found!.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              '"${query.trim()}"에 맞는 할 일이 없어요',
+              key: const ValueKey('todo-search-empty'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: WorkspaceColors.muted),
+            ),
+          )
         else ...[
-          _PendingByMeeting(entries: pending),
+          if (searching) ...[
+            Text(
+              '검색 결과: 남은 할 일 ${pending.length}개 · 한 일 ${done.length}개',
+              key: const ValueKey('todo-search-count'),
+              style: TextStyle(fontSize: 14, color: WorkspaceColors.muted),
+            ),
+            const SizedBox(height: 16),
+          ],
+          _PendingByMeeting(entries: pending, openAll: searching),
           if (split.recent.isNotEmpty) ...[
             const SizedBox(height: 40),
             _Section(title: '최근 한 일', entries: split.recent, removable: false),
           ],
           if (split.old.isNotEmpty) ...[
             const SizedBox(height: 28),
-            _OldDone(entries: split.old),
+            _OldDone(
+              // 검색 중에는 펼친 채로 보여 준다(접혀 있으면 찾은 것이 안 보인다).
+              key: ValueKey('old-done-$searching'),
+              entries: split.old,
+              initiallyOpen: searching,
+            ),
           ],
         ],
       ],
@@ -199,16 +275,21 @@ class _Body extends StatelessWidget {
 
 /// 체크한 지 7일이 지난 일. 기본으로 접혀 있다.
 class _OldDone extends StatefulWidget {
-  const _OldDone({required this.entries});
+  const _OldDone({
+    super.key,
+    required this.entries,
+    this.initiallyOpen = false,
+  });
 
   final List<TodoEntry> entries;
+  final bool initiallyOpen;
 
   @override
   State<_OldDone> createState() => _OldDoneState();
 }
 
 class _OldDoneState extends State<_OldDone> {
-  bool _open = false;
+  late bool _open = widget.initiallyOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -298,9 +379,12 @@ class _Section extends StatelessWidget {
 
 /// 남은 할 일: 회의별 묶음.
 class _PendingByMeeting extends StatelessWidget {
-  const _PendingByMeeting({required this.entries});
+  const _PendingByMeeting({required this.entries, this.openAll = false});
 
   final List<TodoEntry> entries;
+
+  /// 검색 중에는 모든 회의 묶음을 펼친다.
+  final bool openAll;
 
   @override
   Widget build(BuildContext context) {
@@ -334,7 +418,7 @@ class _PendingByMeeting extends StatelessWidget {
           _MeetingGroup(
             key: ValueKey('todo-group-${g.meetingId}'),
             group: g,
-            initiallyOpen: i < openTodoGroups,
+            initiallyOpen: openAll || i < openTodoGroups,
           ),
       ],
     );

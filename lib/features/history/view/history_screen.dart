@@ -1,3 +1,4 @@
+// v10 (2026-12-21): 검색이 안건·결론까지 찾고, 찾은 곳(안건·참석자·원문)과 앞뒤 글을 강조해 보여 준다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,7 @@ import '../../meeting/meeting_actions.dart';
 import '../../meeting/model/meeting_model.dart';
 import '../../meeting/provider/meeting_provider.dart';
 import '../meeting_search.dart';
+import '../../../shared/search/text_search.dart';
 
 enum _Filter { all, completed, failed }
 
@@ -90,10 +92,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
               const SizedBox(height: 24),
               TextField(
+                key: const ValueKey('meeting-search'),
                 onChanged: (v) => setState(() => _query = v),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search, size: 20),
-                  hintText: '제목, 참석자, 날짜, 회의 내용으로 검색',
+                  hintText: '제목, 참석자, 날짜, 안건, 결론, 원문으로 검색',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(999),
                     borderSide: BorderSide(color: WorkspaceColors.line),
@@ -129,7 +132,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               meetingsAsync.when(
                 data: (meetings) => meetings.isEmpty
                     ? _Empty(onCreate: () => context.go('/'))
-                    : _Table(meetings: _apply(meetings)),
+                    : _Table(meetings: _apply(meetings), query: _query),
                 loading: () => const SkeletonRows(count: 5, leading: 40),
                 error: (error, _) => ErrorRetryView(
                   error: error,
@@ -217,9 +220,10 @@ class _Empty extends StatelessWidget {
 }
 
 class _Table extends StatelessWidget {
-  const _Table({required this.meetings});
+  const _Table({required this.meetings, this.query = ''});
 
   final List<Meeting> meetings;
+  final String query;
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +260,7 @@ class _Table extends StatelessWidget {
               FadeSlideIn(
                 key: ValueKey(m.id),
                 index: i,
-                child: _Row(meeting: m, wide: wide),
+                child: _Row(meeting: m, wide: wide, query: query),
               ),
           ],
         );
@@ -266,14 +270,17 @@ class _Table extends StatelessWidget {
 }
 
 class _Row extends ConsumerWidget {
-  const _Row({required this.meeting, required this.wide});
+  const _Row({required this.meeting, required this.wide, this.query = ''});
 
   final Meeting meeting;
   final bool wide;
+  final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final subtitle = meetingSubtitle(meeting);
+    final words = searchWords(query);
+    final match = meetingMatch(meeting, query);
     final actions = [
       IconButton(
         onPressed: () => renameMeeting(context, ref, meeting.id, meeting.title),
@@ -309,15 +316,16 @@ class _Row extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              HighlightText(
                 meeting.title,
+                words: words,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 16.5,
                   fontWeight: FontWeight.w700,
                   color: WorkspaceColors.ink,
                 ),
+                highlight: TextStyle(color: WorkspaceColors.primary),
               ),
               if (subtitle.isNotEmpty) ...[
                 const SizedBox(height: 4),
@@ -326,6 +334,42 @@ class _Row extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 14, color: WorkspaceColors.muted),
+                ),
+              ],
+              if (match != null) ...[
+                const SizedBox(height: 6),
+                Text.rich(
+                  key: const ValueKey('meeting-search-match'),
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${match.where}  ',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: WorkspaceColors.primary,
+                        ),
+                      ),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: HighlightText(
+                          match.text,
+                          words: words,
+                          maxLines: 2,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: WorkspaceColors.muted,
+                          ),
+                          highlight: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: WorkspaceColors.ink,
+                            backgroundColor: WorkspaceColors.primarySoft,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
               if (!wide) ...[

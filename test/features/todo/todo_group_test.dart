@@ -1,4 +1,5 @@
 // v6 (2026-12-16): 새 파일. 남은 할 일을 회의별로 묶어 보여 주는 테스트.
+// v10 (2026-12-21): 할 일 검색 테스트를 더했다.
 // v7 (2026-12-16): 회의록 버튼 위치와 '모두 완료'(되돌리기) 테스트를 더했다.
 import 'dart:async';
 
@@ -158,5 +159,56 @@ void main() {
     }
     doc = await db.doc('meetings/M1/agendaItems/a').get();
     expect(doc['actionChecked'], [false, false]);
+  });
+
+  test('할 일 검색: 할 일·안건·회의 제목에서, 단어를 모두 포함한 것만', () {
+    final list = [
+      todo('A', 1, '서버 점검'),
+      todo('B', 2, '견적 받기'),
+      todo('C', 3, '서버 견적'),
+    ];
+    expect(filterTodos(list, '서버').map((t) => t.text), ['서버 점검', '서버 견적']);
+    expect(filterTodos(list, '서버 견적').map((t) => t.text), ['서버 견적']);
+    expect(filterTodos(list, 'b 회의').map((t) => t.text), ['견적 받기']);
+    expect(filterTodos(list, '  '), list);
+  });
+
+  testWidgets('할 일 검색창: 찾은 개수를 보여 주고, 없으면 안내한다', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final todos = [
+      for (var d = 1; d <= 5; d++) todo('M$d', d, '할일$d'),
+      todo('M1', 1, '서버 점검', checked: true),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [todosProvider.overrideWith((ref) => Stream.value(todos))],
+        child: MaterialApp.router(
+          theme: workspaceTheme(),
+          routerConfig: GoRouter(
+            initialLocation: '/todo',
+            routes: [
+              GoRoute(path: '/todo', builder: (_, _) => const TodoScreen()),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // 가장 오래된 회의(M1)는 원래 접혀 있지만, 검색하면 펼쳐진다.
+    await tester.enterText(find.byKey(const ValueKey('todo-search')), '할일1');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('검색 결과: 남은 할 일 1개 · 한 일 0개'), findsOneWidget);
+    // 검색창 글자 + 찾은 할 일 한 줄.
+    expect(find.text('할일1'), findsNWidgets(2));
+    expect(find.text('할일2'), findsNothing);
+
+    await tester.enterText(find.byKey(const ValueKey('todo-search')), '없는말');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('todo-search-empty')), findsOneWidget);
   });
 }
