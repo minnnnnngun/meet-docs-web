@@ -1,3 +1,6 @@
+// v13 (2026-12-21): HWP 양식을 올리면 칸을 '내가 적을 칸'(입력칸)과 'AI·앱이 채울 칸'으로 바로 나눠 보여 주고,
+//   종류를 바꾸면 칸이 옮겨 간다. 고정 장소·진행자·기록자·참석자 입력은 HWP 양식에서 칸에 맞춰 나온다.
+//   이미 적힌 값(날짜 등)은 칸 이름에서 뺀다.
 // v12 (2026-12-21): HWP 양식을 올리면 AI가 칸 이름을 읽고 칸마다 채울 내용을 고른다. 안내 글도 고쳤다.
 // v6 (2026-12-16): HWP 양식 안내를 넓힌 양식(아래 칸, {{ }} 자리 표시)에 맞게 고쳤다.
 import 'package:flutter/material.dart';
@@ -560,6 +563,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
   bool _hwpClassifying = false;
   Map<String, HwpFieldKind> _hwpFields = {};
 
+  /// '직접 적기' 칸에 미리 적어 둘 글.
+  final Map<String, TextEditingController> _hwpDefaultControllers = {};
+
   Future<void> _pickHwp() async {
     final file = await pickFile(const ['hwp']);
     if (file == null || !mounted) return;
@@ -575,7 +581,11 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       _formError = null;
     });
     try {
-      final labels = await scanHwpForm(file.bytes);
+      // 이미 적힌 값(날짜·시간 등)은 칸 이름이 아니므로 뺀다.
+      final labels = [
+        for (final l in await scanHwpForm(file.bytes))
+          if (!looksLikeFilledValue(l)) l,
+      ];
       if (!mounted) return;
       if (labels.isEmpty) {
         setState(
@@ -654,6 +664,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
         _hwpBytes = t.hwpForm;
         _hwpFileName = '${t.name}.hwp';
         _hwpFields = Map.of(t.hwpFields);
+        for (final e in t.hwpDefaults.entries) {
+          _hwpDefaultControllers[e.key] = TextEditingController(text: e.value);
+        }
       }
     }
     // 입력하는 동안 칸 미리보기를 새로 그린다.
@@ -667,6 +680,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     _placeController.dispose();
     _hostController.dispose();
     _recorderController.dispose();
+    for (final c in _hwpDefaultControllers.values) {
+      c.dispose();
+    }
     _markdownController.dispose();
     super.dispose();
   }
@@ -688,8 +704,8 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           ? 'HWP 양식 파일을 올려 주세요.'
           : name.isEmpty
           ? '양식 이름을 입력해 주세요.'
-          : _hwpFields.values.every((k) => k == HwpFieldKind.none)
-          ? '채울 칸을 한 개 이상 골라 주세요.'
+          : _hwpFields.isEmpty
+          ? 'HWP 양식 파일을 올려 주세요.'
           : null;
     } else if (_markdownMode) {
       error = name.isEmpty
@@ -720,6 +736,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
         String? markdown,
         Uint8List? hwpForm,
         Map<String, HwpFieldKind> hwpFields = const {},
+        Map<String, String> hwpDefaults = const {},
       }) {
         final shortName = name.length > 100 ? name.substring(0, 100) : name;
         if (editing != null) {
@@ -731,6 +748,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
             markdown: markdown,
             hwpForm: hwpForm,
             hwpFields: hwpFields,
+            hwpDefaults: hwpDefaults,
             place: _placeController.text,
             host: _hostController.text,
             recorder: _recorderController.text,
@@ -743,6 +761,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           markdown: markdown,
           hwpForm: hwpForm,
           hwpFields: hwpFields,
+          hwpDefaults: hwpDefaults,
           place: _placeController.text,
           host: _hostController.text,
           recorder: _recorderController.text,
@@ -755,6 +774,11 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           agendaItems: const [],
           hwpForm: _hwpBytes,
           hwpFields: _hwpFields,
+          hwpDefaults: {
+            for (final e in _hwpFields.entries)
+              if (e.value == HwpFieldKind.none)
+                e.key: _hwpDefaultControllers[e.key]?.text ?? '',
+          },
         );
       } else if (_markdownMode) {
         await save(name: name, agendaItems: sections, markdown: markdown);
@@ -863,33 +887,93 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       style: const TextStyle(fontSize: 14),
       decoration: appModalField(hintText: '예: 동아리 회의록'),
     ),
-    const SizedBox(height: 18),
-    const AppModalLabel('참석자 (선택)'),
-    const SizedBox(height: 8),
-    TextField(
-      controller: _participantController,
-      style: const TextStyle(fontSize: 14),
-      decoration: appModalField(hintText: '쉼표로 구분 (예: 홍길동, 김철수)'),
-    ),
-    ..._roleFields(),
-    if (_hwpFields.isNotEmpty) ...[
+    ..._hwpCells(),
+  ];
+
+  /// 사람이 적는 칸의 입력칸: 참석자·장소·진행자·기록자는 템플릿 항목, 나머지는 칸마다 따로.
+  TextEditingController _cellController(String label, HwpFieldKind kind) =>
+      switch (kind) {
+        HwpFieldKind.participants => _participantController,
+        HwpFieldKind.place => _placeController,
+        HwpFieldKind.host => _hostController,
+        HwpFieldKind.recorder => _recorderController,
+        _ => _hwpDefaultControllers.putIfAbsent(
+          label,
+          () => TextEditingController(),
+        ),
+      };
+
+  /// 양식을 올리면 칸을 "내가 적을 칸"과 "AI·앱이 채울 칸"으로 나눠 보여 준다.
+  /// 칸마다 오른쪽에서 종류를 바꾸면 그 칸이 다른 쪽으로 옮겨 간다.
+  List<Widget> _hwpCells() {
+    if (_hwpFields.isEmpty) return const [];
+    final mine = [
+      for (final e in _hwpFields.entries)
+        if (userHwpFieldKinds.contains(e.value)) e.key,
+    ];
+    final auto = [
+      for (final e in _hwpFields.entries)
+        if (!userHwpFieldKinds.contains(e.value)) e.key,
+    ];
+    return [
+      if (_hwpClassifying) ...[
+        const SizedBox(height: 14),
+        Text(
+          'AI가 칸 이름을 읽고 나누는 중이에요. 끝나면 아래 칸이 다시 나뉘어요.',
+          key: const ValueKey('hwp-classifying'),
+          style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
+        ),
+      ],
       const SizedBox(height: 18),
-      const AppModalLabel('칸마다 채울 내용'),
+      AppModalLabel('내가 적을 칸 (${mine.length})'),
       const SizedBox(height: 4),
       Text(
-        _hwpClassifying
-            ? 'AI가 칸 이름을 읽고 고르는 중이에요. 끝나면 아래 선택이 바뀌어요.'
-            : 'AI가 칸 이름을 읽고 미리 골라 뒀어요. 바꾸려면 오른쪽을 눌러 주세요.',
+        mine.isEmpty
+            ? '사람이 적어야 하는 칸이 없어요. 모든 칸을 앱과 AI가 채워요.'
+            : '회의록으로는 알 수 없는 칸이에요. 지금 적어 두면 늘 들어가고, '
+                  '비워 두면 HWP로 받을 때 적을 수 있어요.',
         style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
       ),
       const SizedBox(height: 8),
-      for (final label in _hwpFields.keys)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
+      for (final label in mine)
+        _cellRow(
+          label,
+          TextField(
+            key: ValueKey('hwp-cell-input-$label'),
+            controller: _cellController(label, _hwpFields[label]!),
+            enabled: !_isSaving,
+            style: const TextStyle(fontSize: 14),
+            decoration: appModalField(
+              hintText: _hwpFields[label] == HwpFieldKind.participants
+                  ? '쉼표로 구분 (예: 홍길동, 김철수)'
+                  : '비워 두면 받을 때 적어요',
+            ),
+          ),
+        ),
+      const SizedBox(height: 18),
+      AppModalLabel('AI·앱이 채울 칸 (${auto.length})'),
+      const SizedBox(height: 4),
+      Text(
+        '녹음과 회의록으로 채우는 칸이에요. 정해진 항목이 아닌 칸은 HWP로 받을 때 '
+        'AI가 칸 이름에 맞게 써서 보여 주고, 고칠 수 있어요.',
+        style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
+      ),
+      const SizedBox(height: 8),
+      for (final label in auto) _cellRow(label, null),
+    ];
+  }
+
+  /// 칸 한 줄: 칸 이름, (사람이 적는 칸이면) 입력칸, 칸 종류 메뉴.
+  Widget _cellRow(String label, Widget? input) => Padding(
+    key: ValueKey('hwp-cell-$label'),
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        SizedBox(
+          width: input == null ? null : 130,
+          child: input == null
+              ? null
+              : Text(
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -897,40 +981,53 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 200,
-                child: DropdownButtonFormField<HwpFieldKind>(
-                  key: ValueKey('hwp-field-$label'),
-                  initialValue: _hwpFields[label],
-                  isDense: true,
-                  decoration: appModalField(),
-                  items: [
-                    for (final k in HwpFieldKind.values)
-                      DropdownMenuItem(
-                        value: k,
-                        child: Text(
-                          k.label,
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                      ),
-                  ],
-                  onChanged: _isSaving
-                      ? null
-                      : (k) => setState(
-                          () => _hwpFields = {
-                            ..._hwpFields,
-                            label: k ?? HwpFieldKind.none,
-                          },
-                        ),
+        ),
+        Expanded(
+          child:
+              input ??
+              Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 190,
+          child: DropdownButtonFormField<HwpFieldKind>(
+            // 종류가 바뀌면 다른 쪽으로 옮겨 가므로 종류도 키에 넣는다.
+            key: ValueKey('hwp-field-$label-${_hwpFields[label]!.name}'),
+            initialValue: _hwpFields[label],
+            isDense: true,
+            isExpanded: true,
+            decoration: appModalField(),
+            items: [
+              for (final k in HwpFieldKind.values)
+                DropdownMenuItem(
+                  value: k,
+                  child: Text(
+                    k.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
             ],
+            onChanged: _isSaving
+                ? null
+                : (k) => setState(
+                    () => _hwpFields = {
+                      ..._hwpFields,
+                      label: k ?? HwpFieldKind.none,
+                    },
+                  ),
           ),
         ),
-    ],
-  ];
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {

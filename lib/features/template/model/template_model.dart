@@ -1,3 +1,4 @@
+// v13 (2026-12-21): hwpDefaults — HWP '직접 적기' 칸에 미리 적어 둔 글.
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -40,6 +41,9 @@ class Template {
   final String? place;
   final String? host;
   final String? recorder;
+
+  /// HWP 양식에서 사람이 적는 칸(직접 적기)에 미리 적어 둔 글: 칸 이름 → 글.
+  final Map<String, String> hwpDefaults;
   final DateTime? createdAt;
 
   Template({
@@ -54,6 +58,7 @@ class Template {
     this.place,
     this.host,
     this.recorder,
+    this.hwpDefaults = const {},
     this.createdAt,
   });
 
@@ -83,6 +88,11 @@ class Template {
         if (d['hwpFields'] case final Map<String, dynamic> m)
           for (final e in m.entries)
             e.key: HwpFieldKind.fromName(e.value?.toString()),
+      },
+      hwpDefaults: {
+        if (d['hwpDefaults'] case final Map<String, dynamic> m)
+          for (final e in m.entries)
+            if (e.value is String) e.key: e.value as String,
       },
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
     );

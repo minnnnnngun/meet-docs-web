@@ -14,7 +14,7 @@ import 'package:meet_docs_web/features/template/view/template_screen.dart';
 void main() {
   late FakeFirebaseFirestore db;
 
-  Future<void> pumpForm(WidgetTester tester) async {
+  Future<void> pumpForm(WidgetTester tester, {Template? editing}) async {
     db = FakeFirebaseFirestore();
     tester.view.physicalSize = const Size(1200, 1400);
     tester.view.devicePixelRatio = 1;
@@ -26,7 +26,9 @@ void main() {
             TemplateRepository(db, () => 'member@example.com'),
           ),
         ],
-        child: const MaterialApp(home: Scaffold(body: TemplateFormDialog())),
+        child: MaterialApp(
+          home: Scaffold(body: TemplateFormDialog(editing: editing)),
+        ),
       ),
     );
   }
@@ -131,10 +133,8 @@ void main() {
     await tester.tap(find.text('한글(HWP) 양식'));
     await tester.pumpAndSettle();
     expect(find.text('HWP 파일 선택'), findsOneWidget);
-    // 녹음으로 알 수 없는 칸을 템플릿에서 미리 정할 수 있다.
-    for (final label in ['장소', '진행자', '기록자']) {
-      expect(find.byKey(ValueKey('template-role-$label')), findsOneWidget);
-    }
+    // v13: 양식을 올리기 전에는 고정 칸(장소·진행자·기록자)을 보이지 않는다(양식 칸에 맞춰 나온다).
+    expect(find.byKey(const ValueKey('template-role-장소')), findsNothing);
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
     expect(find.text('HWP 양식 파일을 올려 주세요.'), findsOneWidget);
@@ -163,6 +163,64 @@ void main() {
     expect(t.place, '3층 회의실');
     expect(t.host, '홍길동');
     expect(t.recorder, isNull);
+  });
+
+  testWidgets('HWP 양식 칸을 내가 적을 칸과 AI·앱이 채울 칸으로 나누고, 종류를 바꾸면 옮긴다', (
+    tester,
+  ) async {
+    await pumpForm(
+      tester,
+      editing: Template(
+        id: 't1',
+        name: '동아리 회의록',
+        hwpForm: Uint8List.fromList([1, 2, 3]),
+        hwpFields: const {
+          '일 시': HwpFieldKind.date,
+          '장 소': HwpFieldKind.place,
+          '소속': HwpFieldKind.none,
+          '향후 계획': HwpFieldKind.ai,
+        },
+        place: '3층',
+        hwpDefaults: const {'소속': '앱 개발 동아리'},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('내가 적을 칸 (2)'), findsOneWidget);
+    expect(find.text('AI·앱이 채울 칸 (2)'), findsOneWidget);
+    // 사람이 적는 칸은 입력칸이 있고, 저장해 둔 값이 들어 있다.
+    expect(find.byKey(const ValueKey('hwp-cell-input-장 소')), findsOneWidget);
+    expect(find.text('3층'), findsOneWidget);
+    expect(find.text('앱 개발 동아리'), findsOneWidget);
+    expect(find.byKey(const ValueKey('hwp-cell-input-향후 계획')), findsNothing);
+
+    await db.collection('templates').doc('t1').set({'name': '동아리 회의록'});
+    // '향후 계획'을 직접 적기로 바꾸면 내가 적을 칸으로 옮겨 간다.
+    final menu = find.byKey(const ValueKey('hwp-field-향후 계획-ai'));
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('직접 적기').last);
+    await tester.pumpAndSettle();
+    expect(find.text('내가 적을 칸 (3)'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('hwp-cell-input-향후 계획')),
+      '다음 달 발표',
+    );
+    await tester.ensureVisible(find.text('저장'));
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    final saved = (await db.collection('templates').doc('t1').get()).data();
+    expect(saved?['hwpFields']?['향후 계획'], 'none');
+    expect(saved?['hwpDefaults'], {'소속': '앱 개발 동아리', '향후 계획': '다음 달 발표'});
+    expect(saved?['place'], '3층');
+  });
+
+  test('이미 적힌 값(날짜·시간)은 칸 이름으로 보지 않는다', () {
+    expect(looksLikeFilledValue('2026년 12월 15일 (화) 19:22'), isTrue);
+    expect(looksLikeFilledValue('2026. 12. 15.'), isTrue);
+    expect(looksLikeFilledValue('시설과의협의사항'), isFalse);
+    expect(looksLikeFilledValue('일 시'), isFalse);
   });
 
   test('HWP 칸 이름으로 채울 내용을 짐작한다', () {

@@ -1,7 +1,9 @@
+// v13 (2026-12-21): '비워 두기'를 '직접 적기'로, 사람이 적는 칸(userHwpFieldKinds)과 값으로 보이는 칸 이름 거르기.
 // v11 (2026-12-21): HwpFieldKind.ai — 규칙으로 모르는 칸은 AI가 칸 이름에 맞게 쓴다.
 /// HWP 양식의 칸(표 왼쪽 이름 칸)마다 무엇을 채울지.
 enum HwpFieldKind {
-  none('비워 두기'),
+  /// 사람이 적는 칸(템플릿에 적어 두거나 HWP를 받을 때 적는다).
+  none('직접 적기'),
   date('일시'),
   title('회의 제목'),
   participants('참석자'),
@@ -24,6 +26,23 @@ enum HwpFieldKind {
 
   static HwpFieldKind fromName(String? name) =>
       values.asNameMap()[name] ?? HwpFieldKind.none;
+}
+
+/// 사람이 적는 칸 종류(나머지는 앱·AI가 회의록으로 채운다).
+const userHwpFieldKinds = {
+  HwpFieldKind.none,
+  HwpFieldKind.participants,
+  HwpFieldKind.place,
+  HwpFieldKind.host,
+  HwpFieldKind.recorder,
+};
+
+/// 칸 이름이 아니라 이미 적힌 값으로 보이는 글(날짜·시간·숫자). 양식을 읽을 때 뺀다.
+bool looksLikeFilledValue(String label) {
+  final t = label.trim();
+  return RegExp(r'\d{4}\s*[년.\-/]').hasMatch(t) ||
+      RegExp(r'\d{1,2}\s*:\s*\d{2}').hasMatch(t) ||
+      RegExp(r'^[\d\s.,:/\-()]+$').hasMatch(t);
 }
 
 /// 올린 HWP 양식은 이 크기까지(Firestore 문서 하나에 담는다).

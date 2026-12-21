@@ -60,7 +60,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['name', 'description', 'agendaItems',
                                'participants', 'markdown', 'createdAt',
                                'createdBy', 'hwpForm', 'hwpFields',
-                               'place', 'host', 'recorder'])
+                               'place', 'host', 'recorder', 'hwpDefaults'])
         && maxLen(d, 'name', 100)
         && maxLen(d, 'description', 500)
         && maxLen(d, 'agendaItems', 30)
@@ -69,6 +69,7 @@ service cloud.firestore {
         && (!('hwpForm' in d) || (d.hwpForm is bytes
                                   && d.hwpForm.size() <= 307200))
         && maxLen(d, 'hwpFields', 60)
+        && maxLen(d, 'hwpDefaults', 60)
         && maxLen(d, 'place', 200)
         && maxLen(d, 'host', 200)
         && maxLen(d, 'recorder', 200);

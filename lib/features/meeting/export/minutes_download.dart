@@ -1,3 +1,4 @@
+// v13 (2026-12-21): 템플릿에 미리 적어 둔 '직접 적기' 칸 글을 HWP 받을 때 채운다.
 // v11 (2026-12-21): HWP를 받을 때 "AI가 칸 이름에 맞게 작성" 칸을 AI가 먼저 채우고, 묻는 창에서 확인·수정한다.
 import 'dart:convert';
 
@@ -87,14 +88,26 @@ Future<void> downloadMinutes(
 ) async {
   var meeting = m;
   if (format == MinutesFormat.hwp) {
-    final kinds = hwpFieldKindsFor(meetingTemplate(ref, m));
+    final template = meetingTemplate(ref, m);
+    final kinds = hwpFieldKindsFor(template);
+    // 템플릿에 미리 적어 둔 '직접 적기' 칸 글(회의에 적은 글이 있으면 그걸 쓴다).
+    if (template != null && template.hwpDefaults.isNotEmpty) {
+      meeting = meeting.copyWith(
+        hwpExtra: {
+          ...template.hwpDefaults,
+          for (final e in meeting.hwpExtra.entries)
+            if (e.value.trim().isNotEmpty) e.key: e.value,
+        },
+      );
+    }
     // "AI가 칸 이름에 맞게 작성" 칸은 AI 초안을 먼저 쓰고, 묻는 창에서 확인·수정한다.
-    if (aiFieldsToWrite(m, kinds).isNotEmpty && m.agendaItems.isNotEmpty) {
+    if (aiFieldsToWrite(meeting, kinds).isNotEmpty &&
+        meeting.agendaItems.isNotEmpty) {
       final writer = ref.read(jsonWriterProvider);
       final drafted = await showBusyWhile(
         context,
         'AI가 양식 칸을 채우고 있어요',
-        () => withAiHwpFields(m, kinds, writer),
+        () => withAiHwpFields(meeting, kinds, writer),
       );
       if (!context.mounted) return;
       if (drafted == null) {
@@ -102,7 +115,7 @@ Future<void> downloadMinutes(
           const SnackBar(content: Text('AI가 칸을 채우지 못했어요. 직접 적어 주세요.')),
         );
       }
-      meeting = drafted ?? m;
+      meeting = drafted ?? meeting;
     }
     final answers = await askHwpInfo(context, hwpAskFields(meeting, kinds));
     if (answers == null || !context.mounted) return;

@@ -1,3 +1,4 @@
+// v13 (2026-12-21): hwpDefaults(직접 적기 칸에 미리 적어 둔 글)를 저장한다.
 // v5 (2026-12-16): markdown 저장을 null-aware 표기('markdown': ?markdown)로 바꿨다(동작 같음).
 import 'dart:typed_data';
 
@@ -34,6 +35,7 @@ class TemplateRepository {
     String? markdown,
     Uint8List? hwpForm,
     Map<String, HwpFieldKind> hwpFields = const {},
+    Map<String, String> hwpDefaults = const {},
     String? place,
     String? host,
     String? recorder,
@@ -53,6 +55,8 @@ class TemplateRepository {
       if (hwpForm != null) 'hwpForm': Blob(hwpForm),
       if (hwpForm != null)
         'hwpFields': {for (final e in hwpFields.entries) e.key: e.value.name},
+      if (hwpForm != null && _clean(hwpDefaults).isNotEmpty)
+        'hwpDefaults': _clean(hwpDefaults),
       'createdAt': FieldValue.serverTimestamp(),
       'createdBy': _currentEmail(),
     });
@@ -68,6 +72,7 @@ class TemplateRepository {
     String? markdown,
     Uint8List? hwpForm,
     Map<String, HwpFieldKind> hwpFields = const {},
+    Map<String, String> hwpDefaults = const {},
     String? place,
     String? host,
     String? recorder,
@@ -86,8 +91,20 @@ class TemplateRepository {
       'hwpFields': hwpForm != null
           ? {for (final e in hwpFields.entries) e.key: e.value.name}
           : FieldValue.delete(),
+      'hwpDefaults': hwpForm != null && _clean(hwpDefaults).isNotEmpty
+          ? _clean(hwpDefaults)
+          : FieldValue.delete(),
     });
   }
+
+  /// 빈 글을 뺀 칸 글(60칸, 칸마다 1000자까지).
+  static Map<String, String> _clean(Map<String, String> m) => {
+    for (final e in m.entries.take(60))
+      if (e.value.trim().isNotEmpty)
+        e.key: e.value.trim().length > 1000
+            ? e.value.trim().substring(0, 1000)
+            : e.value.trim(),
+  };
 
   Future<void> delete(String id) => _templates.doc(id).delete();
 }
