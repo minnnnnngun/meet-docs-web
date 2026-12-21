@@ -1,3 +1,4 @@
+// v12 (2026-12-21): HWP 양식을 올리면 AI가 칸 이름을 읽고 칸마다 채울 내용을 고른다. 안내 글도 고쳤다.
 // v6 (2026-12-16): HWP 양식 안내를 넓힌 양식(아래 칸, {{ }} 자리 표시)에 맞게 고쳤다.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,8 @@ import 'dart:typed_data';
 import '../../../core/utils/web_file_picker.dart';
 import '../../meeting/export/hwp_filler.dart';
 import '../model/hwp_form.dart';
+import '../model/hwp_kind_ai.dart';
+import '../../processing/processing_provider.dart';
 import '../model/template_model.dart';
 import '../model/markdown_template.dart';
 import 'minutes_layout_preview.dart';
@@ -552,6 +555,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
   Uint8List? _hwpBytes;
   String? _hwpFileName;
   bool _hwpScanning = false;
+
+  /// AI가 칸 이름을 읽고 채울 내용을 고르는 중.
+  bool _hwpClassifying = false;
   Map<String, HwpFieldKind> _hwpFields = {};
 
   Future<void> _pickHwp() async {
@@ -582,6 +588,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       setState(() {
         _hwpBytes = file.bytes;
         _hwpFileName = file.name;
+        // 먼저 단어 규칙으로 고르고, AI가 칸 이름을 읽어 다시 고른다(_classifyHwp).
         _hwpFields = {
           for (final l in labels.take(maxHwpFields)) l: guessHwpFieldKind(l),
         };
@@ -598,6 +605,32 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       }
     } finally {
       if (mounted) setState(() => _hwpScanning = false);
+    }
+    if (mounted && _hwpFields.isNotEmpty) await _classifyHwp();
+  }
+
+  /// AI가 칸 이름을 읽고 칸마다 채울 내용을 고른다. 실패하면 규칙으로 고른 값을 그대로 둔다.
+  Future<void> _classifyHwp() async {
+    final guessed = _hwpFields;
+    setState(() => _hwpClassifying = true);
+    try {
+      final picked = await classifyHwpFields(
+        guessed,
+        ref.read(jsonWriterProvider),
+      ).timeout(const Duration(seconds: 60));
+      // 그사이 사용자가 바꾼 칸은 그대로 둔다.
+      if (mounted) {
+        setState(
+          () => _hwpFields = {
+            for (final e in _hwpFields.entries)
+              e.key: e.value == guessed[e.key] ? picked[e.key]! : e.value,
+          },
+        );
+      }
+    } catch (e) {
+      debugPrint('AI 칸 고르기 실패, 규칙으로 고른 값을 씀: $e');
+    } finally {
+      if (mounted) setState(() => _hwpClassifying = false);
     }
   }
 
@@ -787,7 +820,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       children: [
         OutlinedButton.icon(
           key: const ValueKey('hwp-pick'),
-          onPressed: _isSaving || _hwpScanning ? null : _pickHwp,
+          onPressed: _isSaving || _hwpScanning || _hwpClassifying
+              ? null
+              : _pickHwp,
           icon: _hwpScanning
               ? const SizedBox(
                   width: 16,
@@ -802,6 +837,8 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
           child: Text(
             _hwpScanning
                 ? '양식을 읽는 중… (처음엔 몇 초 걸려요)'
+                : _hwpClassifying
+                ? 'AI가 칸 이름을 읽고 채울 내용을 고르는 중…'
                 : _hwpFileName ?? '.hwp 양식 (${maxHwpFormBytes ~/ 1024}KB 이하)',
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 13, color: WorkspaceColors.muted),
@@ -811,8 +848,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
     ),
     const SizedBox(height: 8),
     Text(
-      '표의 칸 이름(일시, 안건 등) 오른쪽이나 아래 빈칸에 채워요. '
-      '표가 없거나 모양이 특이하면 채울 자리에 {{일시}}, {{안건}}처럼 적어 두면 그 자리에 채워요.',
+      'AI가 표의 칸 이름을 읽고 칸마다 채울 내용을 골라요. 향후 계획·건의 사항처럼 정해진 항목이 아닌 칸은 '
+      'HWP로 받을 때 AI가 회의록에서 맞는 내용을 골라 써요. 칸 이름 오른쪽이나 아래 빈칸에 채우고, '
+      '모양이 특이하면 채울 자리에 {{일시}}처럼 적어 두세요.',
       key: const ValueKey('hwp-form-help'),
       style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
     ),
@@ -839,7 +877,9 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
       const AppModalLabel('칸마다 채울 내용'),
       const SizedBox(height: 4),
       Text(
-        '양식의 칸 이름과 {{ }} 자리 표시를 읽어 미리 골라 뒀어요. 바꾸려면 오른쪽을 눌러 주세요.',
+        _hwpClassifying
+            ? 'AI가 칸 이름을 읽고 고르는 중이에요. 끝나면 아래 선택이 바뀌어요.'
+            : 'AI가 칸 이름을 읽고 미리 골라 뒀어요. 바꾸려면 오른쪽을 눌러 주세요.',
         style: TextStyle(fontSize: 12.5, color: WorkspaceColors.muted),
       ),
       const SizedBox(height: 8),
@@ -1036,7 +1076,7 @@ class _TemplateFormDialogState extends ConsumerState<TemplateFormDialog> {
         AppModalButton(
           label: '저장',
           loading: _isSaving,
-          onPressed: _isSaving ? null : _save,
+          onPressed: _isSaving || _hwpClassifying ? null : _save,
         ),
       ],
     );
