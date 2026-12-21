@@ -1,3 +1,4 @@
+// v11 (2026-12-21): AI가 쓴 칸은 여러 줄로 보여 주고 고칠 수 있다.
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/app_modal.dart';
@@ -8,6 +9,7 @@ typedef HwpAskField = ({String label, HwpFieldKind kind, String value});
 /// 글이 길어질 수 있는 칸(여러 줄로 입력받는다).
 const _multiline = {
   HwpFieldKind.none,
+  HwpFieldKind.ai,
   HwpFieldKind.agenda,
   HwpFieldKind.content,
   HwpFieldKind.summary,
@@ -57,6 +59,7 @@ class _HwpInfoDialogState extends State<_HwpInfoDialog> {
     HwpFieldKind.host => '예: 홍길동',
     HwpFieldKind.recorder => '예: 김철수',
     HwpFieldKind.participants => '쉼표로 구분 (예: 홍길동, 김철수)',
+    HwpFieldKind.ai => 'AI가 쓸 내용을 찾지 못했어요. 직접 적거나 비워 두세요',
     _ => '비워 두면 빈칸으로 나가요',
   };
 

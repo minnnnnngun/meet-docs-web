@@ -1,3 +1,4 @@
+// v11 (2026-12-21): aiClientProvider·jsonWriterProvider(HWP 칸 글쓰기)로 AI를 나눠 쓴다.
 // v8 (2026-12-17): regroup(양식 바꿀 때 정리된 안건으로 다시 나누기).
 // v3 (2026-12-16): Claude가 쓰는 중인 정리 글을 회의별로 담는 analysisPreviewProvider를 더했다.
 import 'dart:typed_data';
@@ -17,6 +18,7 @@ import 'ai/claude_analysis.dart';
 import 'ai/fallback_transcription.dart';
 import 'ai/firebase_ai_client.dart';
 import 'audio/platform_audio_preparer.dart';
+import 'ai/json_writer.dart';
 import 'meeting_processor.dart';
 
 final meetingRepositoryProvider = Provider<MeetingRepository>((ref) {
@@ -29,23 +31,33 @@ final meetingRepositoryProvider = Provider<MeetingRepository>((ref) {
   );
 });
 
-final meetingProcessorProvider = Provider<MeetingProcessor>((ref) {
+/// 받아쓰기는 Gemini, 정리는 Claude(팀원)·Gemini. HWP 칸 글쓰기(JsonWriter)도 맡는다.
+final aiClientProvider = Provider<ClaudeFirstAnalysis>((ref) {
   final ai = FirebaseAiClient();
   final isTeam =
       ref.watch(authStatusProvider).valueOrNull == AuthStatus.teamMember;
   final auth = ref.watch(firebaseAuthProvider);
+  return ClaudeFirstAnalysis(
+    inner: FallbackTranscription(
+      dedicated: ai.transcribeDedicated,
+      general: ai,
+    ),
+    workerUrl: claudeWorkerUrl,
+    enabled: isTeam,
+    idToken: () async => auth.currentUser?.getIdToken(),
+  );
+});
+
+/// HWP 양식 칸에 넣을 글을 쓰는 AI. 테스트에서 가짜로 바꾼다.
+final jsonWriterProvider = Provider<JsonWriter>(
+  (ref) => ref.watch(aiClientProvider),
+);
+
+final meetingProcessorProvider = Provider<MeetingProcessor>((ref) {
   return MeetingProcessor(
     ref.watch(meetingRepositoryProvider),
     WebAudioPreparer(),
-    ClaudeFirstAnalysis(
-      inner: FallbackTranscription(
-        dedicated: ai.transcribeDedicated,
-        general: ai,
-      ),
-      workerUrl: claudeWorkerUrl,
-      enabled: isTeam,
-      idToken: () async => auth.currentUser?.getIdToken(),
-    ),
+    ref.watch(aiClientProvider),
     onAnalysisText: (id, text) =>
         ref.read(analysisPreviewProvider.notifier).set(id, text),
   );

@@ -1,3 +1,4 @@
+// v11 (2026-12-21): HwpFieldKind.ai — 규칙으로 모르는 칸은 AI가 칸 이름에 맞게 쓴다.
 /// HWP 양식의 칸(표 왼쪽 이름 칸)마다 무엇을 채울지.
 enum HwpFieldKind {
   none('비워 두기'),
@@ -11,7 +12,10 @@ enum HwpFieldKind {
   content('회의 내용'),
   summary('안건 1~3 요약'),
   decisions('결론 모음'),
-  notice('기타 / 알림');
+  notice('기타 / 알림'),
+
+  /// 칸 이름을 보고 AI가 회의록에서 맞는 내용을 골라 쓴다(받을 때 확인·수정).
+  ai('AI가 칸 이름에 맞게 작성');
 
   const HwpFieldKind(this.label);
 
@@ -43,7 +47,8 @@ HwpFieldKind guessHwpFieldKind(String label) {
   if (has(['기타', '알림', '공지', '건의'])) return HwpFieldKind.notice;
   if (has(['안건'])) return HwpFieldKind.agenda;
   if (has(['내용'])) return HwpFieldKind.content;
-  return HwpFieldKind.none;
+  // 규칙으로 모르는 칸(향후 계획, 건의 사항 등)은 AI가 칸 이름에 맞게 쓴다.
+  return HwpFieldKind.ai;
 }
 
 /// 내장 버서커 양식의 칸 설정(칸 이름의 띄어쓰기는 맞출 때 무시한다).

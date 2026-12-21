@@ -176,7 +176,8 @@ void main() {
     expect(guessHwpFieldKind('장 소'), HwpFieldKind.place);
     expect(guessHwpFieldKind('진행자'), HwpFieldKind.host);
     expect(guessHwpFieldKind('기록자'), HwpFieldKind.recorder);
-    expect(guessHwpFieldKind('비고'), HwpFieldKind.none);
+    // v11: 규칙으로 모르는 칸은 AI가 칸 이름에 맞게 쓴다.
+    expect(guessHwpFieldKind('비고'), HwpFieldKind.ai);
   });
 
   testWidgets('템플릿 수정: 기존 값이 채워지고 저장하면 같은 문서를 고친다', (tester) async {

@@ -1,3 +1,4 @@
+// v11 (2026-12-21): writeJson — HWP 양식 칸에 넣을 글을 쓴다([{label, text}]).
 // v5 (2026-12-16): 앞부분·뒷부분 정리 정보(firstPart, earlier)를 지시에 넘긴다.
 // v4 (2026-12-16): 스키마에서 speakerPoints(발언자별 정리)를 뺐다.
 // v3 (2026-12-16): 정리 결과 스키마의 목록 필드에 개수 상한을 두었다.
@@ -6,6 +7,7 @@ import '../../meeting/model/meeting_model.dart';
 
 import '../audio/audio_preparer.dart';
 import 'ai_client.dart';
+import 'json_writer.dart';
 import 'errors.dart';
 import 'prompts.dart';
 import 'quota.dart';
@@ -30,7 +32,7 @@ const transcribeModel = String.fromEnvironment(
 );
 
 /// Firebase AI Logic(Gemini Developer API). 키는 Firebase가 관리한다.
-class FirebaseAiClient implements AiClient {
+class FirebaseAiClient implements AiClient, JsonWriter {
   FirebaseAiClient()
     // 받아쓰기: 생각(thinking) 수준은 모델마다 받는 값이 달라 기본값을 쓴다.
     : _transcriber = FirebaseAI.googleAI().generativeModel(
@@ -46,11 +48,29 @@ class FirebaseAiClient implements AiClient {
           responseMimeType: 'application/json',
           responseSchema: _agendaSchema,
         ),
+      ),
+      _writer = FirebaseAI.googleAI().generativeModel(
+        model: geminiModel,
+        generationConfig: GenerationConfig(
+          responseMimeType: 'application/json',
+          responseSchema: Schema.array(
+            items: Schema.object(
+              properties: {'label': Schema.string(), 'text': Schema.string()},
+            ),
+          ),
+        ),
       );
 
   final GenerativeModel _transcriber;
   final GenerativeModel _dedicated;
   final GenerativeModel _analyzer;
+
+  /// HWP 양식 칸 글: [{label, text}].
+  final GenerativeModel _writer;
+
+  @override
+  Future<String> writeJson(String prompt) =>
+      _call(_writer, [Content.text(prompt)]);
 
   // v3 (2026-12-16): 목록 필드에 개수 상한(maxItems)을 둬 정리 결과를 짧게 한다.
   static Schema _strings(int max) =>

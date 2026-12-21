@@ -1,3 +1,4 @@
+// v11 (2026-12-21): HWP를 받을 때 "AI가 칸 이름에 맞게 작성" 칸을 AI가 먼저 채우고, 묻는 창에서 확인·수정한다.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/error_message.dart';
 import '../../../core/utils/web_download.dart';
+import '../../../shared/widgets/app_modal.dart';
 import '../../template/model/hwp_form.dart';
 import '../../template/model/template_model.dart';
 import '../../template/provider/template_provider.dart';
@@ -13,7 +15,9 @@ import '../model/meeting_model.dart';
 import '../provider/meeting_provider.dart';
 import 'berserker_hwp.dart';
 import 'hwp_filler.dart';
+import 'hwp_ai_fields.dart';
 import 'hwp_info_dialog.dart';
+import '../../processing/processing_provider.dart';
 import 'minutes_exporter.dart';
 
 /// hwp: 회의 템플릿의 HWP 양식(없으면 내장 버서커 양식)에 채운 한글 파일.
@@ -84,9 +88,25 @@ Future<void> downloadMinutes(
   var meeting = m;
   if (format == MinutesFormat.hwp) {
     final kinds = hwpFieldKindsFor(meetingTemplate(ref, m));
-    final answers = await askHwpInfo(context, hwpAskFields(m, kinds));
+    // "AI가 칸 이름에 맞게 작성" 칸은 AI 초안을 먼저 쓰고, 묻는 창에서 확인·수정한다.
+    if (aiFieldsToWrite(m, kinds).isNotEmpty && m.agendaItems.isNotEmpty) {
+      final writer = ref.read(jsonWriterProvider);
+      final drafted = await showBusyWhile(
+        context,
+        'AI가 양식 칸을 채우고 있어요',
+        () => withAiHwpFields(m, kinds, writer),
+      );
+      if (!context.mounted) return;
+      if (drafted == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('AI가 칸을 채우지 못했어요. 직접 적어 주세요.')),
+        );
+      }
+      meeting = drafted ?? m;
+    }
+    final answers = await askHwpInfo(context, hwpAskFields(meeting, kinds));
     if (answers == null || !context.mounted) return;
-    meeting = applyHwpAnswers(m, kinds, answers);
+    meeting = applyHwpAnswers(meeting, kinds, answers);
     try {
       await ref
           .read(meetingRepositoryProvider)
@@ -182,4 +202,36 @@ class _MinutesDownloadButtonsState
       _button(MinutesFormat.hwp, Icons.grid_on_outlined, 'HWP'),
     ],
   );
+}
+
+/// [job]이 끝날 때까지 기다리는 창을 띄운다. 실패하면 null.
+Future<T?> showBusyWhile<T>(
+  BuildContext context,
+  String message,
+  Future<T> Function() job,
+) async {
+  final nav = Navigator.of(context);
+  var open = true;
+  showAppModal<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AppModal(
+      title: message,
+      subtitle: '정리된 회의록을 읽고 칸 이름에 맞는 내용을 골라 써요. 몇 초 걸려요.',
+      icon: Icons.auto_awesome_outlined,
+      showCloseButton: false,
+      content: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    ),
+  ).whenComplete(() => open = false);
+  try {
+    return await job();
+  } catch (e) {
+    debugPrint('$message 실패: $e');
+    return null;
+  } finally {
+    if (open) nav.pop();
+  }
 }

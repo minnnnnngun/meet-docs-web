@@ -1,3 +1,4 @@
+// v11 (2026-12-21): writeJson — HWP 양식 칸 글을 Claude로 먼저 쓰고, 안 되면 Gemini로.
 // v5 (2026-12-16): 긴 회의를 둘로 나눠 정리할 때 앞부분·뒷부분 정보(firstPart, earlier)를 지시에 넘긴다.
 // v4 (2026-12-16): 실제로 정리한 곳(claude-fast | claude | gemini)을 onEngine으로 알린다.
 // v3 (2026-12-16): 워커에 stream: true로 요청해 정리 글을 생기는 대로 받고(NDJSON),
@@ -11,6 +12,7 @@ import 'package:http/http.dart' as http;
 
 import '../audio/audio_preparer.dart';
 import 'ai_client.dart';
+import 'json_writer.dart';
 import 'prompts.dart';
 
 /// 정리 중간 서버(Cloudflare Worker) 주소. 비우면 Claude를 쓰지 않는다.
@@ -21,7 +23,7 @@ const claudeWorkerUrl = String.fromEnvironment(
 
 /// 회의록 정리는 Claude(중간 서버 경유)로 먼저 하고, 안 되면 [inner](Gemini)로 한다.
 /// 받아쓰기는 늘 [inner]가 한다(Claude는 음성을 받지 않는다).
-class ClaudeFirstAnalysis implements AiClient {
+class ClaudeFirstAnalysis implements AiClient, JsonWriter {
   ClaudeFirstAnalysis({
     required this.inner,
     required this.workerUrl,
@@ -88,6 +90,26 @@ class ClaudeFirstAnalysis implements AiClient {
       firstPart: firstPart,
       earlier: earlier,
     );
+  }
+
+  /// HWP 양식 칸 글처럼 짧은 JSON 글: Claude로 먼저 쓰고, 안 되면 [inner](Gemini)로.
+  @override
+  Future<String> writeJson(String prompt) async {
+    if (enabled && workerUrl.isNotEmpty) {
+      try {
+        final text = await _claude(
+          prompt,
+          null,
+          null,
+        ).timeout(const Duration(minutes: 2));
+        if (text != null) return text;
+      } catch (e) {
+        debugPrint('Claude 글쓰기 실패, Gemini로: $e');
+      }
+    }
+    final i = inner;
+    if (i is JsonWriter) return (i as JsonWriter).writeJson(prompt);
+    throw UnsupportedError('글을 쓸 AI가 없어요');
   }
 
   /// 중간 서버에 글이 생기는 대로 보내 달라고 한다(NDJSON). 예전 서버처럼
